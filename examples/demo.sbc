@@ -1,585 +1,537 @@
 {
   "format": "SIMPLE_BYTECODE",
-  "version": 3,
+  "version": 4,
   "vm": "SIMPLE_STACK_VM",
   "source_name": "demo.simple",
   "instructions": [
     {
       "opcode": "PUSH_CONST",
-      "operand": "=== SIMPLE v1.2 Native Function VM Demo ==="
+      "operand": "=== SIMPLE v1.3 Native Loop VM Demo ===",
+      "line": 1
     },
     {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": 10
-    },
-    {
-      "opcode": "STORE",
-      "operand": "x"
+      "opcode": "PRINT",
+      "line": 1
     },
     {
       "opcode": "PUSH_CONST",
-      "operand": 20
-    },
-    {
-      "opcode": "STORE",
-      "operand": "y"
+      "operand": 10,
+      "line": 3
     },
     {
       "opcode": "PUSH_CONST",
-      "operand": "Addition:"
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "LOAD",
-      "operand": "x"
-    },
-    {
-      "opcode": "LOAD",
-      "operand": "y"
-    },
-    {
-      "opcode": "BINARY",
-      "operand": "+"
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "LOAD",
-      "operand": "x"
-    },
-    {
-      "opcode": "LOAD",
-      "operand": "y"
-    },
-    {
-      "opcode": "BINARY",
-      "operand": "<"
-    },
-    {
-      "opcode": "JUMP_IF_FALSE",
-      "operand": 19
+      "operand": 20,
+      "line": 3
     },
     {
       "opcode": "PUSH_CONST",
-      "operand": "The condition is true."
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "JUMP",
-      "operand": 21
+      "operand": 30,
+      "line": 3
     },
     {
       "opcode": "PUSH_CONST",
-      "operand": "The condition is false."
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": 0
-    },
-    {
-      "opcode": "STORE",
-      "operand": "count"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": "While loop:"
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "LOAD",
-      "operand": "count"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": 3
-    },
-    {
-      "opcode": "BINARY",
-      "operand": "<"
-    },
-    {
-      "opcode": "JUMP_IF_FALSE",
-      "operand": 36
-    },
-    {
-      "opcode": "LOAD",
-      "operand": "count"
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "LOAD",
-      "operand": "count"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": 1
-    },
-    {
-      "opcode": "BINARY",
-      "operand": "+"
-    },
-    {
-      "opcode": "STORE",
-      "operand": "count"
-    },
-    {
-      "opcode": "JUMP",
-      "operand": 25
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": 10
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": 20
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": 30
+      "operand": 40,
+      "line": 3
     },
     {
       "opcode": "MAKE_LIST",
-      "operand": 3
+      "operand": 4,
+      "line": 3
     },
     {
       "opcode": "STORE",
-      "operand": "numbers"
+      "operand": "numbers",
+      "line": 3
     },
     {
       "opcode": "PUSH_CONST",
-      "operand": "List length:"
+      "operand": "Native for-each loop:",
+      "line": 4
     },
     {
-      "opcode": "PRINT"
+      "opcode": "PRINT",
+      "line": 4
     },
     {
       "opcode": "LOAD",
-      "operand": "numbers"
+      "operand": "numbers",
+      "line": 5
     },
     {
-      "opcode": "LENGTH"
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": "name"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": "Ali"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": "score"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": 95
-    },
-    {
-      "opcode": "MAKE_DICT",
-      "operand": 2
-    },
-    {
-      "opcode": "DECLARE",
+      "opcode": "ITER_START",
       "operand": {
-        "name": "student",
-        "type": "dictionary"
-      }
+        "name": "number",
+        "exit": 16
+      },
+      "line": 5
     },
     {
-      "opcode": "EXECUTE_AST",
+      "opcode": "ITER_NEXT",
       "operand": {
-        "__node__": "SetIndex",
-        "fields": {
-          "name": "student",
-          "key": {
-            "__node__": "String",
-            "fields": {
-              "value": "score"
-            }
-          },
-          "value": {
-            "__node__": "Number",
-            "fields": {
-              "value": 99
-            }
-          }
-        }
-      }
+        "name": "number",
+        "exit": 16
+      },
+      "line": 5
     },
     {
       "opcode": "LOAD",
-      "operand": "student"
+      "operand": "number",
+      "line": 6
     },
     {
-      "opcode": "PUSH_CONST",
-      "operand": "name"
-    },
-    {
-      "opcode": "INDEX"
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "LOAD",
-      "operand": "student"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": "score"
-    },
-    {
-      "opcode": "INDEX"
-    },
-    {
-      "opcode": "PRINT"
+      "opcode": "PRINT",
+      "line": 6
     },
     {
       "opcode": "JUMP",
-      "operand": 68
+      "operand": 12,
+      "line": 5
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Continue skips 20:",
+      "line": 9
+    },
+    {
+      "opcode": "PRINT",
+      "line": 9
     },
     {
       "opcode": "LOAD",
-      "operand": "number"
+      "operand": "numbers",
+      "line": 10
     },
     {
-      "opcode": "PUSH_CONST",
-      "operand": 2
-    },
-    {
-      "opcode": "BINARY",
-      "operand": "*"
-    },
-    {
-      "opcode": "RETURN"
-    },
-    {
-      "opcode": "PUSH_CONST"
-    },
-    {
-      "opcode": "RETURN"
-    },
-    {
-      "opcode": "DEFINE_FUNCTION",
+      "opcode": "ITER_START",
       "operand": {
-        "name": "double",
-        "parameters": [
-          "number"
-        ],
-        "entry": 62,
-        "finish": 68
-      }
+        "name": "number",
+        "exit": 29
+      },
+      "line": 10
     },
     {
-      "opcode": "PUSH_CONST",
-      "operand": "Function result:"
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": 21
-    },
-    {
-      "opcode": "CALL",
+      "opcode": "ITER_NEXT",
       "operand": {
-        "name": "double",
-        "argc": 1,
-        "discard": false
-      }
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "JUMP",
-      "operand": 91
+        "name": "number",
+        "exit": 29
+      },
+      "line": 10
     },
     {
       "opcode": "LOAD",
-      "operand": "number"
+      "operand": "number",
+      "line": 11
     },
     {
       "opcode": "PUSH_CONST",
-      "operand": 1
+      "operand": 20,
+      "line": 11
     },
     {
       "opcode": "BINARY",
-      "operand": "<="
+      "operand": "==",
+      "line": 11
     },
     {
       "opcode": "JUMP_IF_FALSE",
-      "operand": 82
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": 1
-    },
-    {
-      "opcode": "RETURN"
+      "operand": 26,
+      "line": 11
     },
     {
       "opcode": "JUMP",
-      "operand": 89
+      "operand": 20,
+      "line": 12
     },
     {
       "opcode": "LOAD",
-      "operand": "number"
+      "operand": "number",
+      "line": 14
     },
     {
-      "opcode": "LOAD",
-      "operand": "number"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": 1
-    },
-    {
-      "opcode": "BINARY",
-      "operand": "-"
-    },
-    {
-      "opcode": "CALL",
-      "operand": {
-        "name": "factorial",
-        "argc": 1,
-        "discard": false
-      }
-    },
-    {
-      "opcode": "BINARY",
-      "operand": "*"
-    },
-    {
-      "opcode": "RETURN"
-    },
-    {
-      "opcode": "PUSH_CONST"
-    },
-    {
-      "opcode": "RETURN"
-    },
-    {
-      "opcode": "DEFINE_FUNCTION",
-      "operand": {
-        "name": "factorial",
-        "parameters": [
-          "number"
-        ],
-        "entry": 75,
-        "finish": 91
-      }
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": "Recursive factorial:"
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": 5
-    },
-    {
-      "opcode": "CALL",
-      "operand": {
-        "name": "factorial",
-        "argc": 1,
-        "discard": false
-      }
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": 100
-    },
-    {
-      "opcode": "STORE",
-      "operand": "outside"
+      "opcode": "PRINT",
+      "line": 14
     },
     {
       "opcode": "JUMP",
-      "operand": 106
+      "operand": 20,
+      "line": 10
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Break stops at 30:",
+      "line": 17
+    },
+    {
+      "opcode": "PRINT",
+      "line": 17
     },
     {
       "opcode": "LOAD",
-      "operand": "value"
+      "operand": "numbers",
+      "line": 18
+    },
+    {
+      "opcode": "ITER_START",
+      "operand": {
+        "name": "number",
+        "exit": 43
+      },
+      "line": 18
+    },
+    {
+      "opcode": "ITER_NEXT",
+      "operand": {
+        "name": "number",
+        "exit": 43
+      },
+      "line": 18
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "number",
+      "line": 19
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 40,
+      "line": 19
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "==",
+      "line": 19
+    },
+    {
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 40,
+      "line": 19
+    },
+    {
+      "opcode": "ITER_STOP",
+      "line": 20
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 43,
+      "line": 20
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "number",
+      "line": 22
+    },
+    {
+      "opcode": "PRINT",
+      "line": 22
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 33,
+      "line": 18
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Nested loops:",
+      "line": 25
+    },
+    {
+      "opcode": "PRINT",
+      "line": 25
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 1,
+      "line": 26
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 2,
+      "line": 26
+    },
+    {
+      "opcode": "MAKE_LIST",
+      "operand": 2,
+      "line": 26
+    },
+    {
+      "opcode": "ITER_START",
+      "operand": {
+        "name": "row",
+        "exit": 61
+      },
+      "line": 26
+    },
+    {
+      "opcode": "ITER_NEXT",
+      "operand": {
+        "name": "row",
+        "exit": 61
+      },
+      "line": 26
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "A",
+      "line": 27
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "B",
+      "line": 27
+    },
+    {
+      "opcode": "MAKE_LIST",
+      "operand": 2,
+      "line": 27
+    },
+    {
+      "opcode": "ITER_START",
+      "operand": {
+        "name": "column",
+        "exit": 60
+      },
+      "line": 27
+    },
+    {
+      "opcode": "ITER_NEXT",
+      "operand": {
+        "name": "column",
+        "exit": 60
+      },
+      "line": 27
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "row",
+      "line": 28
+    },
+    {
+      "opcode": "PRINT",
+      "line": 28
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "column",
+      "line": 29
+    },
+    {
+      "opcode": "PRINT",
+      "line": 29
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 54,
+      "line": 27
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 49,
+      "line": 26
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 0,
+      "line": 33
     },
     {
       "opcode": "STORE",
-      "operand": "outside"
+      "operand": "count",
+      "line": 33
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "While with continue and break:",
+      "line": 34
+    },
+    {
+      "opcode": "PRINT",
+      "line": 34
     },
     {
       "opcode": "LOAD",
-      "operand": "outside"
-    },
-    {
-      "opcode": "RETURN"
-    },
-    {
-      "opcode": "PUSH_CONST"
-    },
-    {
-      "opcode": "RETURN"
-    },
-    {
-      "opcode": "DEFINE_FUNCTION",
-      "operand": {
-        "name": "local_test",
-        "parameters": [
-          "value"
-        ],
-        "entry": 100,
-        "finish": 106
-      }
+      "operand": "count",
+      "line": 35
     },
     {
       "opcode": "PUSH_CONST",
-      "operand": "Function-local value:"
+      "operand": 10,
+      "line": 35
     },
     {
-      "opcode": "PRINT"
+      "opcode": "BINARY",
+      "operand": "<",
+      "line": 35
     },
     {
-      "opcode": "PUSH_CONST",
-      "operand": 7
-    },
-    {
-      "opcode": "CALL",
-      "operand": {
-        "name": "local_test",
-        "argc": 1,
-        "discard": false
-      }
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": "Outer value remains:"
-    },
-    {
-      "opcode": "PRINT"
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 86,
+      "line": 35
     },
     {
       "opcode": "LOAD",
-      "operand": "outside"
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "PUSH_CONST",
-      "operand": "For-each loop:"
-    },
-    {
-      "opcode": "PRINT"
-    },
-    {
-      "opcode": "EXECUTE_AST",
-      "operand": {
-        "__node__": "ForEach",
-        "fields": {
-          "name": "number",
-          "iterable": {
-            "__node__": "Variable",
-            "fields": {
-              "name": "numbers"
-            }
-          },
-          "body": [
-            {
-              "__node__": "Show",
-              "fields": {
-                "value": {
-                  "__node__": "Variable",
-                  "fields": {
-                    "name": "number"
-                  }
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "opcode": "EXECUTE_AST",
-      "operand": {
-        "__node__": "TryExcept",
-        "fields": {
-          "body": [
-            {
-              "__node__": "Show",
-              "fields": {
-                "value": {
-                  "__node__": "Variable",
-                  "fields": {
-                    "name": "missing_value"
-                  }
-                }
-              }
-            }
-          ],
-          "handler": [
-            {
-              "__node__": "Show",
-              "fields": {
-                "value": {
-                  "__node__": "String",
-                  "fields": {
-                    "value": "Caught error:"
-                  }
-                }
-              }
-            },
-            {
-              "__node__": "Show",
-              "fields": {
-                "value": {
-                  "__node__": "Variable",
-                  "fields": {
-                    "name": "problem"
-                  }
-                }
-              }
-            }
-          ],
-          "error_name": "problem"
-        }
-      }
+      "operand": "count",
+      "line": 36
     },
     {
       "opcode": "PUSH_CONST",
-      "operand": "SIMPLE v1.2 demo completed."
+      "operand": 1,
+      "line": 36
     },
     {
-      "opcode": "PRINT"
+      "opcode": "BINARY",
+      "operand": "+",
+      "line": 36
+    },
+    {
+      "opcode": "STORE",
+      "operand": "count",
+      "line": 36
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "count",
+      "line": 37
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 2,
+      "line": 37
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "==",
+      "line": 37
+    },
+    {
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 78,
+      "line": 37
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 65,
+      "line": 38
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "count",
+      "line": 40
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 5,
+      "line": 40
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "==",
+      "line": 40
+    },
+    {
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 83,
+      "line": 40
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 86,
+      "line": 41
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "count",
+      "line": 43
+    },
+    {
+      "opcode": "PRINT",
+      "line": 43
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 65,
+      "line": 35
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "original",
+      "line": 46
+    },
+    {
+      "opcode": "STORE",
+      "operand": "item",
+      "line": 46
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 7,
+      "line": 47
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 8,
+      "line": 47
+    },
+    {
+      "opcode": "MAKE_LIST",
+      "operand": 2,
+      "line": 47
+    },
+    {
+      "opcode": "ITER_START",
+      "operand": {
+        "name": "item",
+        "exit": 96
+      },
+      "line": 47
+    },
+    {
+      "opcode": "ITER_NEXT",
+      "operand": {
+        "name": "item",
+        "exit": 96
+      },
+      "line": 47
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "item",
+      "line": 48
+    },
+    {
+      "opcode": "PRINT",
+      "line": 48
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 92,
+      "line": 47
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Original loop variable restored:",
+      "line": 50
+    },
+    {
+      "opcode": "PRINT",
+      "line": 50
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "item",
+      "line": 51
+    },
+    {
+      "opcode": "PRINT",
+      "line": 51
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "=== SIMPLE v1.3 demo completed ===",
+      "line": 53
+    },
+    {
+      "opcode": "PRINT",
+      "line": 53
     },
     {
       "opcode": "HALT"

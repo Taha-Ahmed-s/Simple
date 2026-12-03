@@ -1,0 +1,6 @@
+# A module has its own namespace.
+set pi to 3.14159
+
+define function square(number):
+    return number * number
+end function

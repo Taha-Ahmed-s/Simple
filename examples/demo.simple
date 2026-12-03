@@ -1,53 +1,34 @@
-show "=== SIMPLE v1.3 Native Loop VM Demo ==="
+# SIMPLE v1.4 demo: modules and collections
 
-set numbers to [10, 20, 30, 40]
-show "Native for-each loop:"
-for each number in numbers:
-    show number
-end for
+import math as m
 
-show "Continue skips 20:"
-for each number in numbers:
-    if number == 20:
-        continue
-    end if
-    show number
-end for
+show "Module value:"
+show m.pi
 
-show "Break stops at 30:"
-for each number in numbers:
-    if number == 40:
-        break
-    end if
-    show number
-end for
+show "Module function:"
+show call m.square(5)
 
-show "Nested loops:"
-for each row in [1, 2]:
-    for each column in ["A", "B"]:
-        show row
-        show column
-    end for
-end for
+show "Natural-English list operations:"
+let numbers = [10, 20, 30]
+add 40 to numbers
+insert 15 at 1 in numbers
+remove 20 from numbers
+show numbers
+show contains(numbers, 15)
+show index_of(numbers, 15)
 
-set count to 0
-show "While with continue and break:"
-while count < 10:
-    increase count by 1
-    if count == 2:
-        continue
-    end if
-    if count == 5:
-        break
-    end if
-    show count
-end while
+show "Compact list methods:"
+numbers.append(50)
+numbers.insert(0, 5)
+show numbers
+show numbers.index(50)
+show numbers.contains(30)
 
-set item to "original"
-for each item in [7, 8]:
-    show item
-end for
-show "Original loop variable restored:"
-show item
-
-show "=== SIMPLE v1.3 demo completed ==="
+show "Dictionary operations:"
+let student = {"name": "Ali", "score": 90}
+set student["score"] to 99
+show student["score"]
+student.set("grade", "A")
+show student.get("grade")
+remove "name" from student
+show student

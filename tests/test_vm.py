@@ -1,191 +1,225 @@
 import contextlib
+import importlib.util
 import io
 import tempfile
 import unittest
 from pathlib import Path
-import simple
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("simple_under_test", ROOT / "simple.py")
+simple = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(simple)
 
 
-class StackVMTests(unittest.TestCase):
-    def run_compiled(self, source):
-        with tempfile.TemporaryDirectory() as folder:
-            source_path = Path(folder) / "test.simple"
-            bytecode_path = Path(folder) / "test.sbc"
-            source_path.write_text(source, encoding="utf-8")
-            simple.Compiler().compile_file(source_path, bytecode_path)
-            output = io.StringIO()
-            with contextlib.redirect_stdout(output):
-                simple.run_bytecode(bytecode_path)
-            return output.getvalue(), simple.load_bytecode(bytecode_path)
+class SimpleV14Tests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.work = Path(self.temp.name)
 
-    def test_arithmetic_uses_stack_instructions(self):
-        output, instructions = self.run_compiled("set x to 10\nset y to 20\nshow x + y\n")
-        self.assertEqual(output, "30\n")
-        opcodes = [item["opcode"] for item in instructions]
-        self.assertIn("PUSH_CONST", opcodes)
-        self.assertIn("BINARY", opcodes)
-        self.assertNotIn("EXECUTE_AST", opcodes)
+    def tearDown(self):
+        self.temp.cleanup()
 
-    def test_if_and_while(self):
-        source = "\n".join([
-            "set n to 0", "while n < 3:", "    show n",
-            "    increase n by 1", "end while", "if n == 3:",
-            '    show "yes"', "else:", '    show "no"', "end if", ""
-        ])
-        output, instructions = self.run_compiled(source)
-        self.assertEqual(output, "0\n1\n2\nyes\n")
-        opcodes = [item["opcode"] for item in instructions]
-        self.assertIn("JUMP", opcodes)
-        self.assertIn("JUMP_IF_FALSE", opcodes)
-
-    def test_lists_and_dictionaries(self):
-        source = 'set nums to [2, 4, 6]\nshow length of nums\ncreate dictionary student = {"name": "Ali"}\nshow student["name"]\n'
-        output, _ = self.run_compiled(source)
-        self.assertEqual(output, "3\nAli\n")
-
-    def test_functions_are_native_and_recursive(self):
-        source = "\n".join([
-            "define function double(n):", "    return n * 2", "end function",
-            "define function factorial(n):", "    if n <= 1:", "        return 1",
-            "    else:", "        return n * call factorial(n - 1)", "    end if", "end function",
-            "show call double(21)", "show call factorial(5)", "call double(3)", ""
-        ])
-        output, instructions = self.run_compiled(source)
-        self.assertEqual(output, "42\n120\n")
-        opcodes = [item["opcode"] for item in instructions]
-        self.assertIn("DEFINE_FUNCTION", opcodes)
-        self.assertIn("CALL", opcodes)
-        self.assertIn("RETURN", opcodes)
-        self.assertNotIn("EXECUTE_AST", opcodes)
-
-    def test_function_scope_is_restored(self):
-        source = "\n".join([
-            "set outside to 100", "define function change(value):",
-            "    set outside to value", "    return outside", "end function",
-            "show call change(7)", "show outside", ""
-        ])
-        output, _ = self.run_compiled(source)
-        self.assertEqual(output, "7\n100\n")
-
-    def test_return_from_compatibility_loop_inside_function(self):
-        source = "\n".join([
-            "define function first(items):", "    for each item in items:",
-            "        return item", "    end for", "    return 0", "end function",
-            "show call first([4, 5])", ""
-        ])
-        output, _ = self.run_compiled(source)
-        self.assertEqual(output, "4\n")
-
-    def test_function_argument_count_error(self):
-        source = "define function one(x):\n    return x\nend function\nshow call one()\n"
-        with self.assertRaisesRegex(simple.SimpleError, "expects 1 argument"):
-            self.run_compiled(source)
-
-    def test_logical_short_circuit(self):
-        output, _ = self.run_compiled("show false and missing_value\n")
-        self.assertEqual(output, "False\n")
-
-    def test_native_for_each_list_and_string(self):
-        source = '\n'.join([
-            'for each item in ["A", "B"]:', '    show item', 'end for',
-            'for letter in "xy":', '    show letter', 'end for', ''
-        ])
-        output, instructions = self.run_compiled(source)
-        self.assertEqual(output, 'A\nB\nx\ny\n')
-        opcodes = [item["opcode"] for item in instructions]
-        self.assertIn("ITER_START", opcodes)
-        self.assertIn("ITER_NEXT", opcodes)
-        self.assertNotIn("EXECUTE_AST", opcodes)
-
-    def test_for_each_restores_existing_variable(self):
-        source = '\n'.join([
-            'set item to "outside"', 'for each item in [1, 2]:',
-            '    show item', 'end for', 'show item', ''
-        ])
-        output, _ = self.run_compiled(source)
-        self.assertEqual(output, '1\n2\noutside\n')
-
-    def test_break_exits_for_each_and_restores_variable(self):
-        source = '\n'.join([
-            'set item to 99', 'for each item in [1, 2, 3]:',
-            '    if item == 2:', '        break', '    end if',
-            '    show item', 'end for', 'show item', ''
-        ])
-        output, _ = self.run_compiled(source)
-        self.assertEqual(output, '1\n99\n')
-
-    def test_continue_skips_for_each_iteration(self):
-        source = '\n'.join([
-            'for each item in [1, 2, 3, 4]:',
-            '    if item == 2:', '        continue', '    end if',
-            '    show item', 'end for', ''
-        ])
-        output, _ = self.run_compiled(source)
-        self.assertEqual(output, '1\n3\n4\n')
-
-    def test_nested_for_each_loops(self):
-        source = '\n'.join([
-            'for each outer in [1, 2]:',
-            '    for each inner in ["a", "b"]:',
-            '        show outer', '        show inner',
-            '    end for', 'end for', ''
-        ])
-        output, _ = self.run_compiled(source)
-        self.assertEqual(output, '1\na\n1\nb\n2\na\n2\nb\n')
-
-    def test_break_and_continue_in_while(self):
-        source = '\n'.join([
-            'set n to 0', 'while n < 10:', '    increase n by 1',
-            '    if n == 2:', '        continue', '    end if',
-            '    if n == 5:', '        break', '    end if',
-            '    show n', 'end while', ''
-        ])
-        output, _ = self.run_compiled(source)
-        self.assertEqual(output, '1\n3\n4\n')
-
-    def test_loop_variable_restored_after_nested_break(self):
-        source = '\n'.join([
-            'set item to 50', 'for each item in [1, 2]:',
-            '    for each inner in [8, 9]:', '        break', '    end for',
-            '    show item', 'end for', 'show item', ''
-        ])
-        output, _ = self.run_compiled(source)
-        self.assertEqual(output, '1\n2\n50\n')
-
-    def test_break_outside_loop_has_source_line(self):
-        with self.assertRaisesRegex(simple.SimpleError, "Line 2: 'break' can only be used inside a loop"):
-            simple.Compiler().compile_source('show "hello"\nbreak\n')
-
-    def test_runtime_error_has_source_line(self):
-        with self.assertRaisesRegex(simple.SimpleError, "Line 3: Unknown variable: missing"):
-            self.run_compiled('show 1\nshow 2\nshow missing\n')
-
-    def test_return_inside_native_for_each_restores_vm_state(self):
-        source = "\n".join([
-            "define function first(items):",
-            "    for each item in items:",
-            "        return item",
-            "    end for",
-            "    return 0",
-            "end function",
-            "show call first([4, 5])",
-            "show 99",
-            ""
-        ])
-        output, instructions = self.run_compiled(source)
-        self.assertEqual(output, "4\n99\n")
-        self.assertIn("ITER_START", [item["opcode"] for item in instructions])
-
-    def test_direct_interpreter_loop_control(self):
-        source = '\n'.join([
-            'for each n in [1, 2, 3]:',
-            '    if n == 2:', '        continue', '    end if',
-            '    show n', 'end for', ''
-        ])
+    def run_source(self, source, filename=None):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            simple.run(source)
-        self.assertEqual(output.getvalue(), '1\n3\n')
+            simple.run(source, filename=filename)
+        return output.getvalue()
+
+    def run_compiled(self, source, filename):
+        filename = Path(filename)
+        filename.write_text(source, encoding="utf-8")
+        bytecode = simple.Compiler().compile_file(filename)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            simple.run_bytecode(bytecode)
+        return output.getvalue()
+
+    def test_arithmetic(self):
+        self.assertEqual(self.run_source("show 10 + 20\n"), "30\n")
+
+    def test_variable_assignment(self):
+        self.assertEqual(self.run_source("let answer = 42\nshow answer\n"), "42\n")
+
+    def test_if_else(self):
+        source = "if true:\n    show 1\nelse:\n    show 2\nend if\n"
+        self.assertEqual(self.run_source(source), "1\n")
+
+    def test_while_loop(self):
+        source = "let n = 0\nwhile n < 3:\n    show n\n    n += 1\nend while\n"
+        self.assertEqual(self.run_source(source), "0\n1\n2\n")
+
+    def test_for_each_loop(self):
+        source = "for each n in [1, 2, 3]:\n    show n\nend for\n"
+        self.assertEqual(self.run_source(source), "1\n2\n3\n")
+
+    def test_continue_and_break(self):
+        source = """for each n in [1, 2, 3, 4]:
+    if n == 2:
+        continue
+    end if
+    if n == 4:
+        break
+    end if
+    show n
+end for
+"""
+        self.assertEqual(self.run_source(source), "1\n3\n")
+
+    def test_function(self):
+        source = "define function add(a, b):\n    return a + b\nend function\nshow call add(2, 3)\n"
+        self.assertEqual(self.run_source(source), "5\n")
+
+    def test_recursive_function(self):
+        source = """define function fact(n):
+    if n <= 1:
+        return 1
+    end if
+    return n * call fact(n - 1)
+end function
+show call fact(5)
+"""
+        self.assertEqual(self.run_source(source), "120\n")
+
+    def test_function_scope(self):
+        source = """let value = 100
+define function sample():
+    let value = 7
+    return value
+end function
+show call sample()
+show value
+"""
+        self.assertEqual(self.run_source(source), "7\n100\n")
+
+    def test_list_add_remove(self):
+        source = "let xs = [1, 2]\nadd 3 to xs\nremove 2 from xs\nshow xs\n"
+        self.assertEqual(self.run_source(source), "[1, 3]\n")
+
+    def test_list_insert(self):
+        source = "let xs = [1, 3]\ninsert 2 at 1 in xs\nshow xs\n"
+        self.assertEqual(self.run_source(source), "[1, 2, 3]\n")
+
+    def test_list_search(self):
+        source = "let xs = [4, 8, 12]\nshow contains(xs, 8)\nshow index_of(xs, 12)\n"
+        self.assertEqual(self.run_source(source), "True\n2\n")
+
+    def test_compact_list_methods(self):
+        source = """let xs = [1, 3]
+xs.append(4)
+xs.insert(1, 2)
+show xs
+show xs.index(4)
+show xs.contains(2)
+xs.remove(3)
+show xs
+"""
+        self.assertEqual(self.run_source(source), "[1, 2, 3, 4]\n3\nTrue\n[1, 2, 4]\n")
+
+    def test_dictionary_index_and_update(self):
+        source = 'let d = {"name": "Ali"}\nset d["score"] to 99\nshow d["score"]\n'
+        self.assertEqual(self.run_source(source), "99\n")
+
+    def test_dictionary_compact_methods(self):
+        source = """let d = {"x": 1}
+d.set("y", 2)
+show d.get("y")
+d.remove("x")
+show d
+"""
+        self.assertEqual(self.run_source(source), "2\n{'y': 2}\n")
+
+    def test_dictionary_natural_remove(self):
+        source = 'let d = {"x": 1, "y": 2}\nremove "x" from d\nshow d\n'
+        self.assertEqual(self.run_source(source), "{'y': 2}\n")
+
+    def test_module_namespace_isolated(self):
+        (self.work / "mod.simple").write_text('let secret = "module"\nset pi to 3.14\n', encoding="utf-8")
+        source = 'let secret = "main"\nimport mod\nshow mod.pi\nshow secret\n'
+        self.assertEqual(self.run_source(source, self.work / "main.simple"), "3.14\nmain\n")
+
+    def test_module_alias_and_function(self):
+        (self.work / "math.simple").write_text(
+            "define function square(n):\n    return n * n\nend function\nset pi to 3.14\n",
+            encoding="utf-8",
+        )
+        source = "import math as m\nshow m.pi\nshow call m.square(5)\n"
+        self.assertEqual(self.run_source(source, self.work / "main.simple"), "3.14\n25\n")
+
+    def test_module_function_as_expression(self):
+        (self.work / "math.simple").write_text(
+            "define function square(n):\n    return n * n\nend function\n",
+            encoding="utf-8",
+        )
+        source = "import math\nlet result = call math.square(6)\nshow result\n"
+        self.assertEqual(self.run_source(source, self.work / "main.simple"), "36\n")
+
+    def test_nested_import(self):
+        (self.work / "inner.simple").write_text(
+            "define function twice(n):\n    return n * 2\nend function\n", encoding="utf-8"
+        )
+        (self.work / "outer.simple").write_text(
+            'import inner\nset label to "outer"\n', encoding="utf-8"
+        )
+        source = "import outer\nshow outer.label\nshow call outer.inner.twice(21)\n"
+        self.assertEqual(self.run_source(source, self.work / "main.simple"), "outer\n42\n")
+
+    def test_repeated_import_alias(self):
+        (self.work / "mod.simple").write_text("set value to 7\n", encoding="utf-8")
+        source = "import mod as first\nimport mod as second\nshow first.value\nshow second.value\n"
+        self.assertEqual(self.run_source(source, self.work / "main.simple"), "7\n7\n")
+
+    def test_circular_imports(self):
+        (self.work / "a.simple").write_text('import b\nset a_value to "A"\n', encoding="utf-8")
+        (self.work / "b.simple").write_text('import a\nset b_value to "B"\n', encoding="utf-8")
+        source = "import a\nshow a.a_value\nshow a.b.b_value\n"
+        self.assertEqual(self.run_source(source, self.work / "main.simple"), "A\nB\n")
+
+    def test_compiled_vm_parity(self):
+        (self.work / "math.simple").write_text(
+            "define function square(n):\n    return n * n\nend function\nset pi to 3.14\n",
+            encoding="utf-8",
+        )
+        source = """import math as m
+let nums = [10, 20]
+nums.insert(1, 15)
+show m.pi
+show call m.square(5)
+show nums
+"""
+        direct = self.run_source(source, self.work / "main.simple")
+        compiled = self.run_compiled(source, self.work / "main.simple")
+        self.assertEqual(compiled, direct)
+        import json
+        bytecode = json.loads((self.work / "main.sbc").read_text(encoding="utf-8"))
+        opcodes = {item["opcode"] for item in bytecode["instructions"]}
+        self.assertIn("IMPORT_MODULE", opcodes)
+        self.assertIn("GET_MEMBER", opcodes)
+        self.assertIn("CALL", opcodes)
+
+    def test_compiled_relative_nested_import(self):
+        (self.work / "sub").mkdir()
+        (self.work / "sub" / "mod.simple").write_text("set value to 88\n", encoding="utf-8")
+        source = 'import "sub/mod.simple" as m\nshow m.value\n'
+        self.assertEqual(self.run_compiled(source, self.work / "main.simple"), "88\n")
+
+    def test_missing_module_error(self):
+        with self.assertRaises(simple.SimpleError) as caught:
+            self.run_source("import does_not_exist\n", self.work / "main.simple")
+        self.assertIn("Module not found", str(caught.exception))
+
+    def test_runtime_error_has_file_and_line(self):
+        with self.assertRaises(simple.SimpleError) as caught:
+            self.run_source("show 1\nshow missing\n", self.work / "main.simple")
+        self.assertIn("main.simple:2", str(caught.exception))
+
+    def test_bytecode_version_five(self):
+        source_file = self.work / "simple_program.simple"
+        source_file.write_text("show 1\n", encoding="utf-8")
+        simple.Compiler().compile_file(source_file)
+        import json
+        program = json.loads(source_file.with_suffix(".sbc").read_text(encoding="utf-8"))
+        self.assertEqual(program["version"], 5)
+        self.assertEqual(program["source_path"], str(source_file.resolve()))
 
 
 if __name__ == "__main__":

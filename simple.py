@@ -1,5 +1,5 @@
 """
-SIMPLE v1.3 — stack VM with native functions, for-each loops, and loop control.
+SIMPLE v1.4 — module namespaces, collections, and stack VM.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -23,7 +23,7 @@ class SimpleError(Exception):
 
 class Lexer:
     TWO_CHAR = {"==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "++", "--"}
-    SINGLE = set("+-*/%=()[]{}:,<>")
+    SINGLE = set("+-*/%=()[]{}:,.<>")
 
     def tokenize(self, source):
         tokens = []
@@ -161,7 +161,7 @@ class While: condition: object; body: list
 @dataclass
 class ForEach: name: str; iterable: object; body: list
 @dataclass
-class ListOperation: operation: str; value: object; name: str
+class ListOperation: operation: str; value: object; name: str; index: object = None
 @dataclass
 class Length: value: object
 @dataclass
@@ -177,7 +177,13 @@ class ReadFile: path: object; name: str
 @dataclass
 class WriteFile: content: object; path: object; append: bool = False
 @dataclass
-class ImportModule: name: str
+class ImportModule: name: str; alias: str = None
+@dataclass
+class ModuleMember: module: object; name: str
+@dataclass
+class MethodCall: target: object; name: str; arguments: list
+@dataclass
+class ExpressionStatement: value: object
 @dataclass
 class TryExcept: body: list; handler: list; error_name: str = None
 @dataclass
@@ -278,6 +284,8 @@ class Parser:
                 return self.list_operation_statement("add")
             if word == "remove":
                 return self.list_operation_statement("remove")
+            if word == "insert":
+                return self.insert_statement()
             if word == "define":
                 return self.function_definition()
             if word == "call":
@@ -307,6 +315,8 @@ class Parser:
                 nxt = self.tokens[self.pos + 1]
                 if nxt.kind in ("++", "--", "=", "+=", "-=", "*=", "/="):
                     return self.compact_assignment()
+                if nxt.kind == ".":
+                    return ExpressionStatement(self.expression())
         raise SimpleError(f"Line {token.line}: I don't understand this statement.")
 
     def variable_statement(self):
@@ -455,7 +465,25 @@ class Parser:
         token = self.advance()
         if token.kind not in ("WORD", "STRING"):
             raise SimpleError(f"Line {token.line}: expected a module name or file path after 'import'.")
-        return ImportModule(str(token.value))
+        alias = None
+        if self.current().kind == "WORD" and self.current().value.lower() == "as":
+            self.advance()
+            alias_token = self.expect("WORD", "expected a module alias after 'as'")
+            alias = str(alias_token.value)
+        return ImportModule(str(token.value), alias)
+
+    def insert_statement(self):
+        token = self.advance()  # insert
+        value = self.expression()
+        at = self.expect("WORD", "expected 'at' after the value")
+        if at.value.lower() != "at":
+            raise SimpleError(f"Line {at.line}: expected 'at'.")
+        index = self.expression()
+        into = self.expect("WORD", "expected 'in' after the index")
+        if into.value.lower() != "in":
+            raise SimpleError(f"Line {into.line}: expected 'in'.")
+        name = self.expect("WORD", "expected a list name after 'in'").value
+        return ListOperation("insert", value, name, index)
 
     def read_file_statement(self):
         self.advance()  # read
@@ -539,6 +567,9 @@ class Parser:
         if not call_already_consumed:
             self.expect("WORD", "expected 'call'")  # call
         name = self.expect("WORD", "expected a function name after 'call'").value
+        while self.match("."):
+            member = self.expect("WORD", "expected a member name after '.'")
+            name += "." + str(member.value)
         arguments = []
         if self.match("("):
             if not self.check(")"):
@@ -697,7 +728,7 @@ class Parser:
             if word == "true": return Boolean(True)
             if word == "false": return Boolean(False)
             if word == "not": return Unary("not", self.expression(6))
-            if word in ("type_of", "to_text", "to_number", "contains", "keys", "values"):
+            if word in ("type_of", "to_text", "to_number", "contains", "index_of", "keys", "values"):
                 if not self.match("("):
                     raise SimpleError(f"Line {token.line}: expected '(' after {word}.")
                 arguments = []
@@ -717,14 +748,34 @@ class Parser:
                     return Length(self.expression(6))
                 raise SimpleError(f"Line {token.line}: expected 'of' or '(' after length.")
             if word == "minus": return Unary("-", self.expression(6))
-            return Variable(token.value)
+            expression = Variable(token.value)
+            while self.match("."):
+                member = self.expect("WORD", "expected a member name after '.'")
+                if self.match("("):
+                    arguments = []
+                    if not self.check(")"):
+                        arguments.append(self.expression())
+                        while self.match(","):
+                            arguments.append(self.expression())
+                    self.expect(")", "expected ')' after method arguments")
+                    expression = MethodCall(expression, str(member.value), arguments)
+                else:
+                    expression = ModuleMember(expression, str(member.value))
+            return expression
         if token.kind == "-":
             return Unary("-", self.expression(6))
         raise SimpleError(f"Line {token.line}: expected a value or expression.")
 
 
+@dataclass
+class SimpleModule:
+    path: Path
+    interpreter: object
+    loading: bool = True
+
+
 class Interpreter:
-    def __init__(self, max_loop_iterations=100_000, current_file=None):
+    def __init__(self, max_loop_iterations=100_000, current_file=None, module_cache=None):
         self.variables = {}
         self.variable_types = {}
         self.functions = {}
@@ -733,6 +784,7 @@ class Interpreter:
         self.max_loop_iterations = max_loop_iterations
         self.current_file = Path(current_file).resolve() if current_file else None
         self.imported_modules = set()
+        self.module_cache = module_cache if module_cache is not None else {}
 
     def resolve_path(self, value):
         path = Path(str(value))
@@ -778,6 +830,50 @@ class Interpreter:
             if node.name not in self.variables:
                 raise SimpleError(f"Unknown variable: {node.name}")
             return self.variables[node.name]
+        if isinstance(node, ModuleMember):
+            target = self.evaluate(node.module)
+            if not isinstance(target, SimpleModule):
+                raise SimpleError("Member access is only supported on imported modules.")
+            namespace = target.interpreter
+            if node.name in namespace.variables:
+                return namespace.variables[node.name]
+            if node.name in namespace.functions:
+                return namespace.functions[node.name]
+            raise SimpleError(f"Module {target.path.stem!r} has no member {node.name!r}.")
+        if isinstance(node, MethodCall):
+            target = self.evaluate(node.target)
+            args = [self.evaluate(argument) for argument in node.arguments]
+            name = node.name
+            if isinstance(target, list):
+                if name == "append" and len(args) == 1:
+                    target.append(args[0]); return None
+                if name == "insert" and len(args) == 2:
+                    index, value = args
+                    if not isinstance(index, int) or index < 0 or index > len(target):
+                        raise SimpleError("List insert index must be a valid whole-number index.")
+                    target.insert(index, value); return None
+                if name == "remove" and len(args) == 1:
+                    try: target.remove(args[0])
+                    except ValueError: raise SimpleError(f"Cannot remove {args[0]!r}: value not found.")
+                    return None
+                if name in ("index", "index_of") and len(args) == 1:
+                    try: return target.index(args[0])
+                    except ValueError: return -1
+                if name == "contains" and len(args) == 1:
+                    return args[0] in target
+            if isinstance(target, dict):
+                if name == "set" and len(args) == 2:
+                    target[args[0]] = args[1]; return None
+                if name == "get" and len(args) in (1, 2):
+                    return target.get(args[0], args[1] if len(args) == 2 else None)
+                if name == "remove" and len(args) == 1:
+                    if args[0] not in target: raise SimpleError(f"Dictionary key not found: {args[0]!r}.")
+                    del target[args[0]]; return None
+                if name == "contains" and len(args) == 1:
+                    return args[0] in target
+                if name == "keys" and not args: return list(target.keys())
+                if name == "values" and not args: return list(target.values())
+            raise SimpleError(f"Unsupported method or arguments: {name}({len(args)} argument(s)).")
         if isinstance(node, ListLiteral):
             return [self.evaluate(x) for x in node.items]
         if isinstance(node, DictionaryLiteral):
@@ -800,7 +896,7 @@ class Interpreter:
             args = [self.evaluate(x) for x in node.arguments]
             name = node.name
             expected = {"type_of": 1, "to_text": 1, "to_number": 1,
-                        "contains": 2, "keys": 1, "values": 1}[name]
+                        "contains": 2, "index_of": 2, "keys": 1, "values": 1}[name]
             if len(args) != expected:
                 raise SimpleError(f"{name} expects {expected} argument(s), but received {len(args)}.")
             value = args[0]
@@ -820,6 +916,13 @@ class Interpreter:
             if name == "contains":
                 try: return args[1] in value
                 except TypeError: raise SimpleError("contains expects a list, dictionary, or text as its first argument.")
+            if name == "index_of":
+                if not isinstance(value, (list, str)):
+                    raise SimpleError("index_of expects a list or text as its first argument.")
+                try:
+                    return value.index(args[1])
+                except ValueError:
+                    return -1
             if name == "keys":
                 if not isinstance(value, dict): raise SimpleError("keys expects a dictionary.")
                 return list(value.keys())
@@ -856,41 +959,56 @@ class Interpreter:
                 raise SimpleError(f"Invalid operation: {left!r} {node.op} {right!r}")
         raise SimpleError("Internal error: unknown expression.")
 
-    def invoke_function(self, call):
-        if call.name not in self.functions:
+    def invoke_function(self, call, argument_values=None):
+        owner = self
+        parts = call.name.split(".")
+        for module_name in parts[:-1]:
+            module = owner.variables.get(module_name)
+            if not isinstance(module, SimpleModule):
+                raise SimpleError(f"Unknown module: {module_name}")
+            owner = module.interpreter
+        function_name = parts[-1]
+        if function_name not in owner.functions:
             raise SimpleError(f"Unknown function: {call.name}")
-        definition = self.functions[call.name]
-        if len(call.arguments) != len(definition.parameters):
+        definition = owner.functions[function_name]
+        values = list(argument_values) if argument_values is not None else [self.evaluate(argument) for argument in call.arguments]
+        if len(values) != len(definition.parameters):
             raise SimpleError(
                 f"Function {call.name} expects {len(definition.parameters)} argument(s), "
-                f"but received {len(call.arguments)}."
+                f"but received {len(values)}."
             )
-        values = [self.evaluate(argument) for argument in call.arguments]
-        previous_variables = self.variables
-        previous_types = self.variable_types
-        previous_loop_depth = self.loop_depth
-        self.loop_depth = 0
-        self.variables = dict(previous_variables)
-        self.variable_types = dict(previous_types)
+        previous_variables = owner.variables
+        previous_types = owner.variable_types
+        previous_loop_depth = owner.loop_depth
+        owner.loop_depth = 0
+        owner.variables = dict(previous_variables)
+        owner.variable_types = dict(previous_types)
         try:
             for parameter, value in zip(definition.parameters, values):
-                self.variables[parameter] = value
-            self.function_depth += 1
+                owner.variables[parameter] = value
+            owner.function_depth += 1
             try:
-                self.execute_block(definition.body)
+                owner.execute_block(definition.body)
             except ReturnSignal as result:
                 return result.value
             finally:
-                self.function_depth -= 1
+                owner.function_depth -= 1
             return None
         finally:
-            self.variables = previous_variables
-            self.variable_types = previous_types
-            self.loop_depth = previous_loop_depth
+            owner.variables = previous_variables
+            owner.variable_types = previous_types
+            owner.loop_depth = previous_loop_depth
 
     def execute_block(self, statements):
         for statement in statements:
-            self.execute(statement)
+            try:
+                self.execute(statement)
+            except SimpleError as error:
+                if str(error).startswith("Line ") or (self.current_file and str(self.current_file) in str(error)):
+                    raise
+                location = str(self.current_file) if self.current_file else "<input>"
+                line = getattr(statement, "line", "?")
+                raise SimpleError(f"{location}:{line}: {error}") from error
 
     def execute(self, statement):
         if isinstance(statement, ImportModule):
@@ -899,22 +1017,34 @@ class Interpreter:
             if module_path.suffix == "":
                 module_path = module_path.with_suffix(".simple")
             resolved = self.resolve_path(module_path)
-            if resolved in self.imported_modules:
-                return
+            alias = statement.alias or Path(requested).stem
+            if alias in self.variables:
+                existing = self.variables[alias]
+                if isinstance(existing, SimpleModule) and existing.path == resolved:
+                    return
+                raise SimpleError(f"Cannot import module as {alias!r}: that name is already in use.")
             if not resolved.is_file():
-                raise SimpleError(f"Module not found: {resolved.name}")
+                raise SimpleError(f"Module not found: {resolved.name} (looked in {resolved.parent})")
+            module = self.module_cache.get(resolved)
+            if module is None:
+                module_interpreter = Interpreter(
+                    max_loop_iterations=self.max_loop_iterations,
+                    current_file=resolved,
+                    module_cache=self.module_cache,
+                )
+                module = SimpleModule(resolved, module_interpreter, True)
+                # Cache before executing so circular imports can see the partial namespace.
+                self.module_cache[resolved] = module
+                try:
+                    module_source = resolved.read_text(encoding="utf-8")
+                    module_tree = Parser(Lexer().tokenize(module_source)).parse()
+                    module_interpreter.execute_block(module_tree)
+                    module.loading = False
+                except Exception:
+                    self.module_cache.pop(resolved, None)
+                    raise
+            self.variables[alias] = module
             self.imported_modules.add(resolved)
-            previous_file = self.current_file
-            self.current_file = resolved
-            try:
-                module_source = resolved.read_text(encoding="utf-8")
-                module_tree = Parser(Lexer().tokenize(module_source)).parse()
-                self.execute_block(module_tree)
-            except Exception:
-                self.imported_modules.discard(resolved)
-                raise
-            finally:
-                self.current_file = previous_file
         elif isinstance(statement, ReadFile):
             path_value = self.evaluate(statement.path)
             path = self.resolve_path(path_value)
@@ -949,6 +1079,8 @@ class Interpreter:
             self.functions[statement.name] = statement
         elif isinstance(statement, CallFunction):
             self.invoke_function(statement)
+        elif isinstance(statement, ExpressionStatement):
+            self.evaluate(statement.value)
         elif isinstance(statement, Return):
             if self.function_depth == 0:
                 raise SimpleError("'return' can only be used inside a function.")
@@ -1021,16 +1153,32 @@ class Interpreter:
             if statement.name not in self.variables:
                 raise SimpleError(f"Unknown list: {statement.name}")
             target = self.variables[statement.name]
-            if not isinstance(target, list):
-                raise SimpleError(f"Variable {statement.name!r} is not a list.")
+            if not isinstance(target, (list, dict)):
+                raise SimpleError(f"Variable {statement.name!r} is not a list or dictionary.")
             value = self.evaluate(statement.value)
             if statement.operation == "add":
+                if not isinstance(target, list):
+                    raise SimpleError("Use 'set dictionary[key] to value' to add or update a dictionary entry.")
                 target.append(value)
+            elif statement.operation == "insert":
+                if not isinstance(target, list):
+                    raise SimpleError("Insert can only be used with a list.")
+                index = self.evaluate(statement.index)
+                if not isinstance(index, int):
+                    raise SimpleError("A list insertion index must be a whole number.")
+                if index < 0 or index > len(target):
+                    raise SimpleError(f"List insertion index {index} is out of range.")
+                target.insert(index, value)
             else:
-                try:
-                    target.remove(value)
-                except ValueError:
-                    raise SimpleError(f"Cannot remove {value!r}: it is not in {statement.name}.")
+                if isinstance(target, dict):
+                    if value not in target:
+                        raise SimpleError(f"Cannot remove key {value!r}: it is not in {statement.name}.")
+                    del target[value]
+                else:
+                    try:
+                        target.remove(value)
+                    except ValueError:
+                        raise SimpleError(f"Cannot remove {value!r}: it is not in {statement.name}.")
         elif isinstance(statement, While):
             count = 0
             self.loop_depth += 1
@@ -1099,7 +1247,7 @@ class Interpreter:
 
 # SIMPLE portable bytecode compiler.
 BYTECODE_FORMAT = "SIMPLE_BYTECODE"
-BYTECODE_VERSION = 4
+BYTECODE_VERSION = 5
 
 
 def encode_node(value):
@@ -1145,7 +1293,8 @@ AST_NODE_TYPES = {
         Number, String, Boolean, Variable, ListLiteral, Unary, Binary,
         SetVariable, CreateVariable, ChangeVariable, Show, If, RepeatUntil,
         While, ForEach, ListOperation, Length, DictionaryLiteral, Index,
-        SetIndex, BuiltinCall, ReadFile, WriteFile, ImportModule, TryExcept,
+        SetIndex, BuiltinCall, ReadFile, WriteFile, ImportModule, ModuleMember,
+        MethodCall, ExpressionStatement, TryExcept,
         FunctionDefinition, CallFunction, Return, Break, Continue
     )
 }
@@ -1204,6 +1353,9 @@ class Compiler:
             self.compile_expression(node.target)
             self.compile_expression(node.key)
             self.emit("INDEX")
+        elif isinstance(node, ModuleMember):
+            self.compile_expression(node.module)
+            self.emit("GET_MEMBER", node.name)
         elif isinstance(node, Length):
             self.compile_expression(node.value)
             self.emit("LENGTH")
@@ -1218,6 +1370,8 @@ class Compiler:
         if isinstance(node, Show):
             self.compile_expression(node.value)
             self.emit("PRINT")
+        elif isinstance(node, ImportModule):
+            self.emit("IMPORT_MODULE", {"name": node.name, "alias": node.alias})
         elif isinstance(node, SetVariable):
             self.compile_expression(node.value)
             self.emit("STORE", node.name)
@@ -1339,6 +1493,7 @@ class Compiler:
             output_path = source_path.with_suffix(".sbc")
         output_path = Path(output_path).resolve()
         program = self.compile_source(source_path.read_text(encoding="utf-8"), str(source_path))
+        program["source_path"] = str(source_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(json.dumps(program, ensure_ascii=False, indent=2), encoding="utf-8")
         return output_path
@@ -1352,7 +1507,7 @@ def load_bytecode(bytecode_path):
         raise SimpleError(f"Could not load bytecode {str(path)!r}: {error}")
     if not isinstance(program, dict) or program.get("format") != BYTECODE_FORMAT:
         raise SimpleError("This file is not a valid SIMPLE bytecode program.")
-    if program.get("version") != 4 or program.get("vm") != "SIMPLE_STACK_VM":
+    if program.get("version") != 5 or program.get("vm") != "SIMPLE_STACK_VM":
         raise SimpleError("Unsupported bytecode. Recompile the source with this SIMPLE version.")
     instructions = program.get("instructions")
     if not isinstance(instructions, list):
@@ -1366,6 +1521,9 @@ class StackVirtualMachine:
     def __init__(self, current_file=None):
         self.stack = []
         self.interpreter = Interpreter(current_file=current_file)
+        if current_file:
+            root_path = Path(current_file).resolve()
+            self.interpreter.module_cache[root_path] = SimpleModule(root_path, self.interpreter, True)
         self.instructions = []
         self.ip = 0
         self.steps = 0
@@ -1406,9 +1564,26 @@ class StackVirtualMachine:
             arg = instruction.get("operand")
 
             if op == "HALT":
+                if self.interpreter.current_file:
+                    root_module = self.interpreter.module_cache.get(self.interpreter.current_file)
+                    if root_module:
+                        root_module.loading = False
                 break
             elif op == "PUSH_CONST":
                 self.stack.append(arg)
+            elif op == "IMPORT_MODULE":
+                self.interpreter.execute(ImportModule(arg["name"], arg.get("alias")))
+            elif op == "GET_MEMBER":
+                target = self.pop()
+                if not isinstance(target, SimpleModule):
+                    raise SimpleError("Member access is only supported on imported modules.")
+                namespace = target.interpreter
+                if arg in namespace.variables:
+                    self.stack.append(namespace.variables[arg])
+                elif arg in namespace.functions:
+                    self.stack.append(namespace.functions[arg])
+                else:
+                    raise SimpleError(f"Module {target.path.stem!r} has no member {arg!r}.")
             elif op == "LOAD":
                 if arg not in self.interpreter.variables:
                     raise SimpleError(f"Unknown variable: {arg}")
@@ -1533,6 +1708,19 @@ class StackVirtualMachine:
             elif op == "CALL":
                 name, argc = arg["name"], int(arg["argc"])
                 if name not in self.vm_functions:
+                    if "." in name:
+                        module_name, function_name = name.split(".", 1)
+                        module = self.interpreter.variables.get(module_name)
+                        if isinstance(module, SimpleModule):
+                            values = self.stack[-argc:] if argc else []
+                            if argc:
+                                del self.stack[-argc:]
+                            result = module.interpreter.invoke_function(
+                                CallFunction(function_name, []), argument_values=values
+                            )
+                            if not arg.get("discard", False):
+                                self.stack.append(result)
+                            continue
                     raise SimpleError(f"Unknown function: {name}")
                 definition = self.vm_functions[name]
                 parameters = definition["parameters"]
@@ -1604,26 +1792,36 @@ class StackVirtualMachine:
         return self.interpreter
 
 
-def run_bytecode(filename):
-    instructions = load_bytecode(filename)
-    vm = StackVirtualMachine(current_file=filename)
-    try:
-        vm.run(instructions)
-    except SimpleError as error:
-        if vm.last_line is not None and not str(error).startswith("Line "):
-            raise SimpleError(f"Line {vm.last_line}: {error}") from error
-        raise
-
-
 def run(source, filename=None):
     tokens = Lexer().tokenize(source)
     tree = Parser(tokens).parse()
-    Interpreter(current_file=filename).execute_block(tree)
+    interpreter = Interpreter(current_file=filename)
+    if filename:
+        root_path = Path(filename).resolve()
+        root_module = SimpleModule(root_path, interpreter, True)
+        interpreter.module_cache[root_path] = root_module
+        try:
+            interpreter.execute_block(tree)
+            root_module.loading = False
+        except Exception:
+            interpreter.module_cache.pop(root_path, None)
+            raise
+    else:
+        interpreter.execute_block(tree)
 
 
 def run_bytecode(filename):
     instructions = load_bytecode(filename)
-    vm = StackVirtualMachine(current_file=filename)
+    source_origin = Path(filename).resolve()
+    try:
+        metadata = json.loads(Path(filename).read_text(encoding="utf-8"))
+        if metadata.get("source_path"):
+            candidate = Path(metadata["source_path"])
+            if candidate.is_file():
+                source_origin = candidate.resolve()
+    except (OSError, json.JSONDecodeError):
+        pass
+    vm = StackVirtualMachine(current_file=source_origin)
     try:
         vm.run(instructions)
     except SimpleError as error:
@@ -1651,7 +1849,7 @@ def main():
                 args[1], args[2] if len(args) == 3 else None
             )
             print(f"Compiled successfully: {output}")
-            print("Bytecode version: 4 (SIMPLE_STACK_VM)")
+            print("Bytecode version: 5 (SIMPLE_STACK_VM)")
         elif args[0] == "run":
             if len(args) != 2:
                 print("Usage: python simple.py run <program.sbc>")

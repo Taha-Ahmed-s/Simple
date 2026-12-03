@@ -1,38 +1,10 @@
-# SIMPLE v1.3
+# SIMPLE v1.4
 
-SIMPLE is an experimental programming language with both controlled natural-English syntax and compact syntax. Version 1.3 expands the stack-based virtual machine with native collection loops and loop control.
+SIMPLE is a beginner-oriented programming language with two complementary styles:
+- Natural-English statements such as `show`, `add ... to`, and `insert ... at ... in`.
+- Compact expressions and methods such as `x += 1`, `items.append(5)`, and `items[0]`.
 
-## What's new in v1.3
-
-- `for each item in items:` and compact `for item in items:` compile to native `ITER_START` and `ITER_NEXT` VM instructions.
-- Native `break` and `continue` work in `for-each` and `while` loops.
-- Nested `for-each` loops are supported.
-- A loop variable's previous value and declared type are restored when the loop ends or is exited with `break`.
-- Lists and text values can be iterated; iteration uses a snapshot of the collection at loop start.
-- Runtime VM errors include the source line number when available.
-- The previous v1.2 function, recursion, arithmetic, conditionals, collections, and compatibility features are retained.
-- Bytecode format is version 4. Recompile `.simple` files; older `.sbc` files are not compatible.
-
-## Example
-
-```simple
-for each number in [10, 20, 30, 40]:
-    if number == 20:
-        continue
-    end if
-    if number == 40:
-        break
-    end if
-    show number
-end for
-```
-
-Output:
-
-```text
-10
-30
-```
+Version 1.4 adds isolated module namespaces, import aliases, module caching, nested imports, collection methods, list search, and improved source diagnostics. The existing stack VM remains in place; operations not yet implemented as dedicated VM instructions use the VM's AST compatibility path.
 
 ## Run in GitHub Codespaces
 
@@ -40,23 +12,75 @@ Output:
 python3 simple.py examples/demo.simple
 ```
 
-## Compile and run
+## Compile and run bytecode
 
 ```bash
 python3 simple.py compile examples/demo.simple
 python3 simple.py run examples/demo.sbc
 ```
 
-## Run tests
+The compiler creates `examples/demo.sbc`. Bytecode version 5 stores the original source path so relative imports can resolve from the source directory when that source is still available. If it is not available, imports resolve relative to the bytecode file.
 
-```bash
-python3 -m unittest discover -s tests
+## Modules
+
+A module is another `.simple` file. Imports create a separate namespace:
+
+```simple
+import math
+show math.pi
+show call math.square(5)
 ```
 
-## Install into an existing `/workspaces/Simple` project
+Aliases are supported:
 
-Extract this ZIP, then copy `SIMPLE_v1_3/simple.py` over your project's `simple.py`. Copy the included `examples/demo.simple` and `tests` folder as well. Recompile your source programs because v1.3 uses bytecode format version 4.
+```simple
+import math as m
+show m.pi
+show call m.square(5)
+```
 
-## Transitional architecture note
+Module variables and functions do not leak into the importing program's global variables. Nested imports are accessible through their module namespace, e.g. `outer.inner.value`. Circular imports can see the partially initialized module namespace; avoid relying on values that have not yet been initialized.
 
-Native `for-each`, `break`, and `continue` now execute in the stack VM. Some other features—such as imports, file operations, list mutation, and try/except—still use the AST compatibility interpreter. SIMPLE remains a hybrid VM while more features are migrated incrementally.
+## Collections
+
+Natural-English list operations:
+
+```simple
+let numbers = [10, 20, 30]
+add 40 to numbers
+insert 15 at 1 in numbers
+remove 20 from numbers
+show contains(numbers, 15)
+show index_of(numbers, 15)
+```
+
+Compact list methods:
+
+```simple
+numbers.append(40)
+numbers.insert(1, 15)
+numbers.remove(20)
+show numbers.index(15)
+show numbers.contains(15)
+```
+
+Dictionaries:
+
+```simple
+let student = {"name": "Ali", "score": 90}
+set student["score"] to 99
+show student["score"]
+student.set("grade", "A")
+show student.get("grade")
+remove "name" from student
+```
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## Compatibility note
+
+SIMPLE v1.4 uses bytecode version 5. Recompile `.simple` source files created with older SIMPLE versions before running them with this version.
