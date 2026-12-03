@@ -1,5 +1,5 @@
 """
-SIMPLE v1.4 — module namespaces, collections, and stack VM.
+SIMPLE v1.5 — expanded native VM instructions, bytecode validation, and disassembly.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -821,6 +821,97 @@ class Interpreter:
                 f"but received {actual}."
             )
 
+    def invoke_method(self, target, name, args):
+        if isinstance(target, list):
+            if name == "append" and len(args) == 1:
+                target.append(args[0])
+                return None
+            if name == "insert" and len(args) == 2:
+                index, value = args
+                if not isinstance(index, int) or index < 0 or index > len(target):
+                    raise SimpleError("List insert index must be a valid whole-number index.")
+                target.insert(index, value)
+                return None
+            if name == "remove" and len(args) == 1:
+                try:
+                    target.remove(args[0])
+                except ValueError:
+                    raise SimpleError(f"Cannot remove {args[0]!r}: value not found.")
+                return None
+            if name in ("index", "index_of") and len(args) == 1:
+                try:
+                    return target.index(args[0])
+                except ValueError:
+                    return -1
+            if name == "contains" and len(args) == 1:
+                return args[0] in target
+        if isinstance(target, dict):
+            if name == "set" and len(args) == 2:
+                try:
+                    target[args[0]] = args[1]
+                except TypeError:
+                    raise SimpleError("Dictionary keys must be hashable values.")
+                return None
+            if name == "get" and len(args) in (1, 2):
+                try:
+                    return target.get(args[0], args[1] if len(args) == 2 else None)
+                except TypeError:
+                    raise SimpleError("Dictionary keys must be hashable values.")
+            if name == "remove" and len(args) == 1:
+                if args[0] not in target:
+                    raise SimpleError(f"Dictionary key not found: {args[0]!r}.")
+                del target[args[0]]
+                return None
+            if name == "contains" and len(args) == 1:
+                return args[0] in target
+            if name == "keys" and not args:
+                return list(target.keys())
+            if name == "values" and not args:
+                return list(target.values())
+        raise SimpleError(f"Unsupported method or arguments: {name}({len(args)} argument(s)).")
+
+    def invoke_builtin(self, name, args):
+        expected_counts = {"type_of": 1, "to_text": 1, "to_number": 1,
+                           "contains": 2, "index_of": 2, "keys": 1, "values": 1}
+        if name not in expected_counts:
+            raise SimpleError(f"Unknown built-in function: {name}.")
+        expected = expected_counts[name]
+        if len(args) != expected:
+            raise SimpleError(f"{name} expects {expected} argument(s), but received {len(args)}.")
+        value = args[0]
+        if name == "type_of":
+            if isinstance(value, bool): return "boolean"
+            if isinstance(value, (int, float)): return "number"
+            if isinstance(value, str): return "text"
+            if isinstance(value, list): return "list"
+            if isinstance(value, dict): return "dictionary"
+            return "unknown"
+        if name == "to_text":
+            return str(value)
+        if name == "to_number":
+            try:
+                return float(value) if isinstance(value, str) and "." in value else int(value)
+            except (ValueError, TypeError):
+                raise SimpleError(f"Cannot convert {value!r} to a number.")
+        if name == "contains":
+            try:
+                return args[1] in value
+            except TypeError:
+                raise SimpleError("contains expects a list, dictionary, or text as its first argument.")
+        if name == "index_of":
+            if not isinstance(value, (list, str)):
+                raise SimpleError("index_of expects a list or text as its first argument.")
+            try:
+                return value.index(args[1])
+            except ValueError:
+                return -1
+        if name == "keys":
+            if not isinstance(value, dict): raise SimpleError("keys expects a dictionary.")
+            return list(value.keys())
+        if name == "values":
+            if not isinstance(value, dict): raise SimpleError("values expects a dictionary.")
+            return list(value.values())
+
     def evaluate(self, node):
         if isinstance(node, CallFunction): return self.invoke_function(node)
         if isinstance(node, Number): return node.value
@@ -843,37 +934,7 @@ class Interpreter:
         if isinstance(node, MethodCall):
             target = self.evaluate(node.target)
             args = [self.evaluate(argument) for argument in node.arguments]
-            name = node.name
-            if isinstance(target, list):
-                if name == "append" and len(args) == 1:
-                    target.append(args[0]); return None
-                if name == "insert" and len(args) == 2:
-                    index, value = args
-                    if not isinstance(index, int) or index < 0 or index > len(target):
-                        raise SimpleError("List insert index must be a valid whole-number index.")
-                    target.insert(index, value); return None
-                if name == "remove" and len(args) == 1:
-                    try: target.remove(args[0])
-                    except ValueError: raise SimpleError(f"Cannot remove {args[0]!r}: value not found.")
-                    return None
-                if name in ("index", "index_of") and len(args) == 1:
-                    try: return target.index(args[0])
-                    except ValueError: return -1
-                if name == "contains" and len(args) == 1:
-                    return args[0] in target
-            if isinstance(target, dict):
-                if name == "set" and len(args) == 2:
-                    target[args[0]] = args[1]; return None
-                if name == "get" and len(args) in (1, 2):
-                    return target.get(args[0], args[1] if len(args) == 2 else None)
-                if name == "remove" and len(args) == 1:
-                    if args[0] not in target: raise SimpleError(f"Dictionary key not found: {args[0]!r}.")
-                    del target[args[0]]; return None
-                if name == "contains" and len(args) == 1:
-                    return args[0] in target
-                if name == "keys" and not args: return list(target.keys())
-                if name == "values" and not args: return list(target.values())
-            raise SimpleError(f"Unsupported method or arguments: {name}({len(args)} argument(s)).")
+            return self.invoke_method(target, node.name, args)
         if isinstance(node, ListLiteral):
             return [self.evaluate(x) for x in node.items]
         if isinstance(node, DictionaryLiteral):
@@ -893,42 +954,8 @@ class Interpreter:
             except (KeyError, IndexError, TypeError):
                 raise SimpleError(f"Cannot find key or index {key!r}.")
         if isinstance(node, BuiltinCall):
-            args = [self.evaluate(x) for x in node.arguments]
-            name = node.name
-            expected = {"type_of": 1, "to_text": 1, "to_number": 1,
-                        "contains": 2, "index_of": 2, "keys": 1, "values": 1}[name]
-            if len(args) != expected:
-                raise SimpleError(f"{name} expects {expected} argument(s), but received {len(args)}.")
-            value = args[0]
-            if name == "type_of":
-                if isinstance(value, bool): return "boolean"
-                if isinstance(value, (int, float)): return "number"
-                if isinstance(value, str): return "text"
-                if isinstance(value, list): return "list"
-                if isinstance(value, dict): return "dictionary"
-                return "unknown"
-            if name == "to_text": return str(value)
-            if name == "to_number":
-                try:
-                    return float(value) if isinstance(value, str) and "." in value else int(value)
-                except (ValueError, TypeError):
-                    raise SimpleError(f"Cannot convert {value!r} to a number.")
-            if name == "contains":
-                try: return args[1] in value
-                except TypeError: raise SimpleError("contains expects a list, dictionary, or text as its first argument.")
-            if name == "index_of":
-                if not isinstance(value, (list, str)):
-                    raise SimpleError("index_of expects a list or text as its first argument.")
-                try:
-                    return value.index(args[1])
-                except ValueError:
-                    return -1
-            if name == "keys":
-                if not isinstance(value, dict): raise SimpleError("keys expects a dictionary.")
-                return list(value.keys())
-            if name == "values":
-                if not isinstance(value, dict): raise SimpleError("values expects a dictionary.")
-                return list(value.values())
+            args = [self.evaluate(argument) for argument in node.arguments]
+            return self.invoke_builtin(node.name, args)
         if isinstance(node, Length):
             value = self.evaluate(node.value)
             if not isinstance(value, (list, str, dict)):
@@ -1247,7 +1274,7 @@ class Interpreter:
 
 # SIMPLE portable bytecode compiler.
 BYTECODE_FORMAT = "SIMPLE_BYTECODE"
-BYTECODE_VERSION = 5
+BYTECODE_VERSION = 6
 
 
 def encode_node(value):
@@ -1359,6 +1386,15 @@ class Compiler:
         elif isinstance(node, Length):
             self.compile_expression(node.value)
             self.emit("LENGTH")
+        elif isinstance(node, MethodCall):
+            self.compile_expression(node.target)
+            for argument in node.arguments:
+                self.compile_expression(argument)
+            self.emit("METHOD_CALL", {"name": node.name, "argc": len(node.arguments)})
+        elif isinstance(node, BuiltinCall):
+            for argument in node.arguments:
+                self.compile_expression(argument)
+            self.emit("BUILTIN", {"name": node.name, "argc": len(node.arguments)})
         elif isinstance(node, CallFunction):
             for argument in node.arguments:
                 self.compile_expression(argument)
@@ -1383,6 +1419,18 @@ class Compiler:
             self.compile_expression(node.value)
             self.emit("BINARY", node.op)
             self.emit("STORE", node.name)
+        elif isinstance(node, SetIndex):
+            self.compile_expression(node.key)
+            self.compile_expression(node.value)
+            self.emit("SET_INDEX", node.name)
+        elif isinstance(node, ListOperation):
+            self.compile_expression(node.value)
+            if node.operation == "insert":
+                self.compile_expression(node.index)
+            self.emit("LIST_OPERATION", {"operation": node.operation, "name": node.name})
+        elif isinstance(node, ExpressionStatement) and isinstance(node.value, MethodCall):
+            self.compile_expression(node.value)
+            self.emit("POP")
         elif isinstance(node, If):
             self.compile_expression(node.condition)
             false_jump = self.emit("JUMP_IF_FALSE", -1)
@@ -1507,11 +1555,59 @@ def load_bytecode(bytecode_path):
         raise SimpleError(f"Could not load bytecode {str(path)!r}: {error}")
     if not isinstance(program, dict) or program.get("format") != BYTECODE_FORMAT:
         raise SimpleError("This file is not a valid SIMPLE bytecode program.")
-    if program.get("version") != 5 or program.get("vm") != "SIMPLE_STACK_VM":
+    if program.get("version") != BYTECODE_VERSION or program.get("vm") != "SIMPLE_STACK_VM":
         raise SimpleError("Unsupported bytecode. Recompile the source with this SIMPLE version.")
     instructions = program.get("instructions")
-    if not isinstance(instructions, list):
+    if not isinstance(instructions, list) or not instructions:
         raise SimpleError("Invalid bytecode: missing instruction list.")
+    known = {
+        "HALT", "PUSH_CONST", "IMPORT_MODULE", "GET_MEMBER", "LOAD", "STORE",
+        "DECLARE", "UNARY", "BINARY", "MAKE_LIST", "MAKE_DICT", "INDEX",
+        "SET_INDEX", "LIST_OPERATION", "METHOD_CALL", "BUILTIN", "POP", "LENGTH",
+        "PRINT", "JUMP", "JUMP_IF_FALSE", "ITER_START", "ITER_NEXT", "ITER_STOP",
+        "DEFINE_FUNCTION", "CALL", "RETURN", "EVAL_AST", "EXECUTE_AST",
+    }
+
+    def valid_target(value):
+        return isinstance(value, int) and not isinstance(value, bool) and 0 <= value < len(instructions)
+
+    for index, instruction in enumerate(instructions):
+        if not isinstance(instruction, dict) or instruction.get("opcode") not in known:
+            raise SimpleError(f"Invalid bytecode: unknown or malformed instruction at index {index}.")
+        opcode = instruction["opcode"]
+        operand = instruction.get("operand")
+        if "line" in instruction and (not isinstance(instruction["line"], int) or instruction["line"] < 1):
+            raise SimpleError(f"Invalid bytecode: bad source line at instruction {index}.")
+        if opcode in ("JUMP", "JUMP_IF_FALSE") and not valid_target(operand):
+            raise SimpleError(f"Invalid bytecode: bad jump target at instruction {index}.")
+        if opcode in ("ITER_START", "ITER_NEXT"):
+            if not isinstance(operand, dict) or not isinstance(operand.get("name"), str) or not valid_target(operand.get("exit")):
+                raise SimpleError(f"Invalid bytecode: bad iterator operand at instruction {index}.")
+        if opcode in ("METHOD_CALL", "BUILTIN", "CALL"):
+            if (not isinstance(operand, dict) or not isinstance(operand.get("name"), str)
+                    or not isinstance(operand.get("argc"), int) or isinstance(operand.get("argc"), bool)
+                    or operand["argc"] < 0):
+                raise SimpleError(f"Invalid bytecode: bad call operand at instruction {index}.")
+        if opcode == "CALL" and "discard" in operand and not isinstance(operand["discard"], bool):
+            raise SimpleError(f"Invalid bytecode: bad CALL discard flag at instruction {index}.")
+        if opcode == "LIST_OPERATION":
+            if (not isinstance(operand, dict) or operand.get("operation") not in ("add", "insert", "remove")
+                    or not isinstance(operand.get("name"), str)):
+                raise SimpleError(f"Invalid bytecode: bad list operation at instruction {index}.")
+        if opcode == "DEFINE_FUNCTION":
+            if (not isinstance(operand, dict) or not isinstance(operand.get("name"), str)
+                    or not isinstance(operand.get("parameters"), list)
+                    or not all(isinstance(name, str) for name in operand["parameters"])
+                    or not valid_target(operand.get("entry")) or not valid_target(operand.get("finish"))):
+                raise SimpleError(f"Invalid bytecode: bad function definition at instruction {index}.")
+        if opcode == "IMPORT_MODULE":
+            if (not isinstance(operand, dict) or not isinstance(operand.get("name"), str)
+                    or (operand.get("alias") is not None and not isinstance(operand.get("alias"), str))):
+                raise SimpleError(f"Invalid bytecode: bad module import at instruction {index}.")
+        if opcode in ("LOAD", "STORE", "SET_INDEX", "GET_MEMBER") and not isinstance(operand, str):
+            raise SimpleError(f"Invalid bytecode: bad name operand at instruction {index}.")
+        if opcode in ("MAKE_LIST", "MAKE_DICT") and (not isinstance(operand, int) or isinstance(operand, bool) or operand < 0):
+            raise SimpleError(f"Invalid bytecode: bad collection size at instruction {index}.")
     return instructions
 
 
@@ -1647,6 +1743,65 @@ class StackVirtualMachine:
                     self.stack.append(target[key])
                 except (KeyError, IndexError, TypeError):
                     raise SimpleError(f"Cannot find key or index {key!r}.")
+            elif op == "SET_INDEX":
+                value, key = self.pop(), self.pop()
+                if arg not in self.interpreter.variables:
+                    raise SimpleError(f"Unknown variable: {arg}")
+                target = self.interpreter.variables[arg]
+                if not isinstance(target, dict):
+                    raise SimpleError(f"Variable {arg!r} is not a dictionary.")
+                try:
+                    target[key] = value
+                except TypeError:
+                    raise SimpleError("Dictionary keys must be hashable values.")
+            elif op == "LIST_OPERATION":
+                operation, name = arg["operation"], arg["name"]
+                index = self.pop() if operation == "insert" else None
+                value = self.pop()
+                if name not in self.interpreter.variables:
+                    raise SimpleError(f"Unknown list: {name}")
+                target = self.interpreter.variables[name]
+                if not isinstance(target, (list, dict)):
+                    raise SimpleError(f"Variable {name!r} is not a list or dictionary.")
+                if operation == "add":
+                    if not isinstance(target, list):
+                        raise SimpleError("Use 'set dictionary[key] to value' to add or update a dictionary entry.")
+                    target.append(value)
+                elif operation == "insert":
+                    if not isinstance(target, list):
+                        raise SimpleError("Insert can only be used with a list.")
+                    if not isinstance(index, int):
+                        raise SimpleError("A list insertion index must be a whole number.")
+                    if index < 0 or index > len(target):
+                        raise SimpleError(f"List insertion index {index} is out of range.")
+                    target.insert(index, value)
+                elif operation == "remove":
+                    if isinstance(target, dict):
+                        if value not in target:
+                            raise SimpleError(f"Cannot remove key {value!r}: it is not in {name}.")
+                        del target[value]
+                    else:
+                        try:
+                            target.remove(value)
+                        except ValueError:
+                            raise SimpleError(f"Cannot remove {value!r}: value not found.")
+                else:
+                    raise SimpleError(f"Unknown list operation: {operation}")
+            elif op == "METHOD_CALL":
+                argc = int(arg["argc"])
+                values = self.stack[-argc:] if argc else []
+                if argc:
+                    del self.stack[-argc:]
+                target = self.pop()
+                self.stack.append(self.interpreter.invoke_method(target, arg["name"], values))
+            elif op == "BUILTIN":
+                argc = int(arg["argc"])
+                values = self.stack[-argc:] if argc else []
+                if argc:
+                    del self.stack[-argc:]
+                self.stack.append(self.interpreter.invoke_builtin(arg["name"], values))
+            elif op == "POP":
+                self.pop()
             elif op == "LENGTH":
                 value = self.pop()
                 if not isinstance(value, (list, dict, str)):
@@ -1838,6 +1993,7 @@ def main():
         print("  python simple.py <program.simple>")
         print("  python simple.py compile <program.simple> [output.sbc]")
         print("  python simple.py run <program.sbc>")
+        print("  python simple.py disassemble <program.sbc>")
         raise SystemExit(2)
 
     try:
@@ -1849,7 +2005,18 @@ def main():
                 args[1], args[2] if len(args) == 3 else None
             )
             print(f"Compiled successfully: {output}")
-            print("Bytecode version: 5 (SIMPLE_STACK_VM)")
+            print(f"Bytecode version: {BYTECODE_VERSION} (SIMPLE_STACK_VM)")
+        elif args[0] == "disassemble":
+            if len(args) != 2:
+                print("Usage: python simple.py disassemble <program.sbc>")
+                raise SystemExit(2)
+            instructions = load_bytecode(args[1])
+            print(f"SIMPLE bytecode v{BYTECODE_VERSION}: {args[1]}")
+            for index, instruction in enumerate(instructions):
+                line = instruction.get("line", "-")
+                operand = instruction.get("operand", "")
+                suffix = f" {operand!r}" if "operand" in instruction else ""
+                print(f"{index:04d}  line {str(line):>4}  {instruction['opcode']}{suffix}")
         elif args[0] == "run":
             if len(args) != 2:
                 print("Usage: python simple.py run <program.sbc>")
@@ -1864,6 +2031,7 @@ def main():
             print("Use: python simple.py <program.simple>")
             print(" or: python simple.py compile <program.simple> [output.sbc]")
             print(" or: python simple.py run <program.sbc>")
+            print(" or: python simple.py disassemble <program.sbc>")
             raise SystemExit(2)
     except (OSError, SimpleError) as error:
         print(f"SIMPLE error: {error}", file=sys.stderr)

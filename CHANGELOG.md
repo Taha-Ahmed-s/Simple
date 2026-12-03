@@ -1,5 +1,17 @@
 # Changelog
 
+## SIMPLE v1.5
+
+- Added native VM instructions for dictionary index assignment (`SET_INDEX`).
+- Added native VM instructions for natural-English list operations (`LIST_OPERATION`).
+- Added native VM instructions for list and dictionary methods (`METHOD_CALL`).
+- Added native VM instructions for built-in functions (`BUILTIN`).
+- Added `POP` for discarding unused expression results.
+- Added bytecode validation for instruction names, method/built-in call operands, and jump targets.
+- Added `disassemble` command to inspect compiled instructions and source-line metadata.
+- Bumped bytecode version from 5 to 6; older bytecode must be recompiled.
+- Expanded regression tests for native VM execution, bytecode validation, and disassembly.
+
 ## SIMPLE v1.4
 
 - Added `import module as alias`.

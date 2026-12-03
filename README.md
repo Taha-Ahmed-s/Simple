@@ -1,10 +1,10 @@
-# SIMPLE v1.4
+# SIMPLE v1.5
 
 SIMPLE is a beginner-oriented programming language with two complementary styles:
 - Natural-English statements such as `show`, `add ... to`, and `insert ... at ... in`.
 - Compact expressions and methods such as `x += 1`, `items.append(5)`, and `items[0]`.
 
-Version 1.4 adds isolated module namespaces, import aliases, module caching, nested imports, collection methods, list search, and improved source diagnostics. The existing stack VM remains in place; operations not yet implemented as dedicated VM instructions use the VM's AST compatibility path.
+Version 1.5 expands the stack VM with native instructions for collection updates, collection methods, and built-in functions. It also validates bytecode before execution and adds a bytecode disassembler for learning and debugging.
 
 ## Run in GitHub Codespaces
 
@@ -19,7 +19,13 @@ python3 simple.py compile examples/demo.simple
 python3 simple.py run examples/demo.sbc
 ```
 
-The compiler creates `examples/demo.sbc`. Bytecode version 5 stores the original source path so relative imports can resolve from the source directory when that source is still available. If it is not available, imports resolve relative to the bytecode file.
+## Inspect compiled bytecode
+
+```bash
+python3 simple.py disassemble examples/demo.sbc
+```
+
+The disassembler prints each instruction's index, source line (when available), opcode, and operand. This is useful for seeing how SIMPLE source becomes VM instructions.
 
 ## Modules
 
@@ -81,6 +87,10 @@ remove "name" from student
 python3 -m unittest discover -s tests -v
 ```
 
-## Compatibility note
+## Bytecode compatibility
 
-SIMPLE v1.4 uses bytecode version 5. Recompile `.simple` source files created with older SIMPLE versions before running them with this version.
+SIMPLE v1.5 uses bytecode version 6. Recompile `.simple` source files compiled with earlier versions before running them with v1.5.
+
+## Current implementation note
+
+Collection mutation statements, collection methods, and built-in functions now compile to dedicated VM instructions. Some advanced statements, including file operations and exception-handling blocks, still use the VM's AST compatibility path while native VM coverage continues to grow.
