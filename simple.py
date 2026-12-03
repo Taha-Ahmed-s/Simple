@@ -152,6 +152,10 @@ class Show: value: object
 class If: condition: object; body: list
 @dataclass
 class RepeatUntil: condition: object; body: list
+@dataclass
+class FunctionDefinition: name: str; body: list
+@dataclass
+class CallFunction: name: str
 
 
 class Parser:
@@ -214,6 +218,10 @@ class Parser:
                 return self.if_statement()
             if word == "repeat":
                 return self.repeat_statement()
+            if word == "define":
+                return self.function_definition()
+            if word == "call":
+                return self.function_call()
             if word in ("true", "false"):
                 raise SimpleError(f"Line {token.line}: expected a statement, not {word}.")
             # compact assignment/increment, e.g. score++, score += 2
@@ -286,6 +294,20 @@ class Parser:
             self.skip_newlines()
         self.expect("DEDENT", "expected the end of the indented block")
         return body
+
+    def function_definition(self):
+        self.advance()  # define
+        keyword = self.expect("WORD", "expected 'function' after 'define'")
+        if keyword.value.lower() != "function":
+            raise SimpleError(f"Line {keyword.line}: expected 'function' after 'define'.")
+        name = self.expect("WORD", "expected a function name").value
+        self.expect(":", "expected ':' after function name")
+        return FunctionDefinition(name, self.block())
+
+    def function_call(self):
+        self.advance()  # call
+        name = self.expect("WORD", "expected a function name after 'call'").value
+        return CallFunction(name)
 
     def compact_assignment(self):
         name = self.advance().value
@@ -420,6 +442,7 @@ class Parser:
 class Interpreter:
     def __init__(self, max_loop_iterations=100_000):
         self.variables = {}
+        self.functions = {}
         self.max_loop_iterations = max_loop_iterations
 
     def evaluate(self, node):
@@ -462,7 +485,15 @@ class Interpreter:
             self.execute(statement)
 
     def execute(self, statement):
-        if isinstance(statement, SetVariable):
+        if isinstance(statement, FunctionDefinition):
+            if statement.name in self.functions:
+                raise SimpleError(f"Function already defined: {statement.name}")
+            self.functions[statement.name] = statement.body
+        elif isinstance(statement, CallFunction):
+            if statement.name not in self.functions:
+                raise SimpleError(f"Unknown function: {statement.name}")
+            self.execute_block(self.functions[statement.name])
+        elif isinstance(statement, SetVariable):
             self.variables[statement.name] = self.evaluate(statement.value)
         elif isinstance(statement, ChangeVariable):
             if statement.name not in self.variables:
