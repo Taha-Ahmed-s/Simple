@@ -1,19 +1,16 @@
-show "=== SIMPLE v1.1 Stack VM Demo ==="
+show "=== SIMPLE v1.2 Native Function VM Demo ==="
 
-# Arithmetic and variables compile to stack instructions.
 set x to 10
 set y to 20
 show "Addition:"
 show x + y
 
-# Conditional jumps are handled by the virtual machine.
 if x < y:
     show "The condition is true."
 else:
     show "The condition is false."
 end if
 
-# While loops use conditional and unconditional jumps.
 set count to 0
 show "While loop:"
 while count < 3:
@@ -21,25 +18,46 @@ while count < 3:
     increase count by 1
 end while
 
-# Lists and dictionaries are supported by stack operations.
 set numbers to [10, 20, 30]
 show "List length:"
 show length of numbers
 
 create dictionary student = {"name": "Ali", "score": 95}
 set student["score"] to 99
-show "Student:"
 show student["name"]
 show student["score"]
 
-# Function definitions/calls currently use the compatibility interpreter path.
+# Functions now compile to native CALL and RETURN instructions.
 define function double(number):
     return number * 2
 end function
+
 show "Function result:"
 show call double(21)
 
-# Advanced v1.0 statements remain supported through the compatibility path.
+define function factorial(number):
+    if number <= 1:
+        return 1
+    else:
+        return number * call factorial(number - 1)
+    end if
+end function
+
+show "Recursive factorial:"
+show call factorial(5)
+
+# A function gets its own variable scope.
+set outside to 100
+define function local_test(value):
+    set outside to value
+    return outside
+end function
+show "Function-local value:"
+show call local_test(7)
+show "Outer value remains:"
+show outside
+
+# For-each and try/except still use the compatibility interpreter.
 show "For-each loop:"
 for each number in numbers:
     show number
@@ -52,7 +70,4 @@ except problem:
     show problem
 end try
 
-# Logical expressions preserve short-circuit behavior.
-show false and missing_variable
-
-show "SIMPLE v1.1 demo completed."
+show "SIMPLE v1.2 demo completed."

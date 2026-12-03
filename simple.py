@@ -1,5 +1,5 @@
 """
-SIMPLE v1.1 — interpreter and stack-based bytecode virtual machine.
+SIMPLE v1.2 — stack VM with native function calls and returns.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -1143,6 +1143,10 @@ class Compiler:
         elif isinstance(node, Length):
             self.compile_expression(node.value)
             self.emit("LENGTH")
+        elif isinstance(node, CallFunction):
+            for argument in node.arguments:
+                self.compile_expression(argument)
+            self.emit("CALL", {"name": node.name, "argc": len(node.arguments), "discard": False})
         else:
             self.emit("EVAL_AST", encode_node(node))
 
@@ -1179,6 +1183,30 @@ class Compiler:
             self.compile_block(node.body)
             self.emit("JUMP", loop_start)
             self.patch(exit_jump, len(self.instructions))
+        elif isinstance(node, FunctionDefinition):
+            skip_body = self.emit("JUMP", -1)
+            entry = len(self.instructions)
+            self.compile_block(node.body)
+            finish = len(self.instructions)
+            self.emit("PUSH_CONST", None)
+            self.emit("RETURN")
+            self.patch(skip_body, len(self.instructions))
+            self.emit("DEFINE_FUNCTION", {
+                "name": node.name,
+                "parameters": node.parameters,
+                "entry": entry,
+                "finish": len(self.instructions),
+            })
+        elif isinstance(node, CallFunction):
+            for argument in node.arguments:
+                self.compile_expression(argument)
+            self.emit("CALL", {"name": node.name, "argc": len(node.arguments), "discard": True})
+        elif isinstance(node, Return):
+            if node.value is None:
+                self.emit("PUSH_CONST", None)
+            else:
+                self.compile_expression(node.value)
+            self.emit("RETURN")
         else:
             # Preserve complete v1.0 behavior while VM support grows.
             self.emit("EXECUTE_AST", encode_node(node))
@@ -1194,7 +1222,7 @@ class Compiler:
         self.emit("HALT")
         return {
             "format": BYTECODE_FORMAT,
-            "version": 2,
+            "version": 3,
             "vm": "SIMPLE_STACK_VM",
             "source_name": Path(source_name).name if source_name != "<memory>" else source_name,
             "instructions": self.instructions,
@@ -1221,7 +1249,7 @@ def load_bytecode(bytecode_path):
         raise SimpleError(f"Could not load bytecode {str(path)!r}: {error}")
     if not isinstance(program, dict) or program.get("format") != BYTECODE_FORMAT:
         raise SimpleError("This file is not a valid SIMPLE bytecode program.")
-    if program.get("version") != 2 or program.get("vm") != "SIMPLE_STACK_VM":
+    if program.get("version") != 3 or program.get("vm") != "SIMPLE_STACK_VM":
         raise SimpleError("Unsupported bytecode. Recompile the source with this SIMPLE version.")
     instructions = program.get("instructions")
     if not isinstance(instructions, list):
@@ -1239,6 +1267,8 @@ class StackVirtualMachine:
         self.ip = 0
         self.steps = 0
         self.max_steps = 1_000_000
+        self.vm_functions = {}
+        self.call_frames = []
 
     def pop(self):
         if not self.stack:
@@ -1337,12 +1367,77 @@ class StackVirtualMachine:
             elif op == "JUMP_IF_FALSE":
                 if not self.pop():
                     self.ip = int(arg)
+            elif op == "DEFINE_FUNCTION":
+                name = arg["name"]
+                if name in self.vm_functions:
+                    raise SimpleError(f"Function already defined: {name}")
+                self.vm_functions[name] = {
+                    "parameters": list(arg["parameters"]),
+                    "entry": int(arg["entry"]),
+                    "finish": int(arg["finish"]),
+                }
+            elif op == "CALL":
+                name, argc = arg["name"], int(arg["argc"])
+                if name not in self.vm_functions:
+                    raise SimpleError(f"Unknown function: {name}")
+                definition = self.vm_functions[name]
+                parameters = definition["parameters"]
+                if argc != len(parameters):
+                    raise SimpleError(
+                        f"Function {name} expects {len(parameters)} argument(s), "
+                        f"but received {argc}."
+                    )
+                values = self.stack[-argc:] if argc else []
+                if argc:
+                    del self.stack[-argc:]
+                frame = {
+                    "return_ip": self.ip,
+                    "variables": self.interpreter.variables,
+                    "variable_types": self.interpreter.variable_types,
+                    "stack_size": len(self.stack),
+                    "function_depth": self.interpreter.function_depth,
+                    "discard": bool(arg.get("discard", False)),
+                    "name": name,
+                }
+                self.call_frames.append(frame)
+                self.interpreter.variables = dict(frame["variables"])
+                self.interpreter.variable_types = dict(frame["variable_types"])
+                for parameter, value in zip(parameters, values):
+                    self.interpreter.variables[parameter] = value
+                self.interpreter.function_depth += 1
+                self.ip = definition["entry"]
+            elif op == "RETURN":
+                if not self.call_frames:
+                    raise SimpleError("'return' can only be used inside a function.")
+                value = self.pop()
+                frame = self.call_frames.pop()
+                self.interpreter.variables = frame["variables"]
+                self.interpreter.variable_types = frame["variable_types"]
+                self.interpreter.function_depth = frame["function_depth"]
+                del self.stack[frame["stack_size"]:]
+                self.ip = frame["return_ip"]
+                if not frame["discard"]:
+                    self.stack.append(value)
             elif op == "EVAL_AST":
                 self.stack.append(self.interpreter.evaluate(decode_node(arg)))
             elif op == "EXECUTE_AST":
-                self.interpreter.execute(decode_node(arg))
+                try:
+                    self.interpreter.execute(decode_node(arg))
+                except ReturnSignal as result:
+                    if not self.call_frames:
+                        raise SimpleError("'return' can only be used inside a function.")
+                    frame = self.call_frames.pop()
+                    self.interpreter.variables = frame["variables"]
+                    self.interpreter.variable_types = frame["variable_types"]
+                    self.interpreter.function_depth = frame["function_depth"]
+                    del self.stack[frame["stack_size"]:]
+                    self.ip = frame["return_ip"]
+                    if not frame["discard"]:
+                        self.stack.append(result.value)
             else:
                 raise SimpleError(f"Unknown bytecode opcode: {op!r}")
+        if self.call_frames:
+            raise SimpleError("Virtual machine stopped while a function was still running.")
         if self.stack:
             raise SimpleError("Virtual machine finished with an unexpected non-empty stack.")
         return self.interpreter
@@ -1383,7 +1478,7 @@ def main():
                 args[1], args[2] if len(args) == 3 else None
             )
             print(f"Compiled successfully: {output}")
-            print("Bytecode version: 2 (SIMPLE_STACK_VM)")
+            print("Bytecode version: 3 (SIMPLE_STACK_VM)")
         elif args[0] == "run":
             if len(args) != 2:
                 print("Usage: python simple.py run <program.sbc>")

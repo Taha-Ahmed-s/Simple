@@ -1,58 +1,40 @@
-# SIMPLE v1.1 — Stack-Based Virtual Machine
+# SIMPLE v1.2
 
-This release introduces a real stack-based bytecode execution engine while preserving the v1.0 language features.
+SIMPLE is an experimental programming language with both controlled natural-English syntax and compact syntax. This release advances the stack-based virtual machine.
 
-## Requirements
-- Python 3.10 or newer
-- No third-party packages required
+## What's new in v1.2
 
-## Run source directly
+- Function definitions are registered by the VM with `DEFINE_FUNCTION`.
+- Function calls use `CALL` and function returns use `RETURN`.
+- Recursive calls are supported.
+- Function calls can be used inside expressions, such as `show call double(21)`.
+- Function calls check argument counts.
+- Function calls use a separate local variable scope; changes to local variables do not overwrite the caller's variables.
+- Bytecode format is version 3. Recompile old `.sbc` files with this version.
+
+## Still transitional
+
+`for-each`, imports, file operations, list mutation, try/except, and some other advanced constructs still use the AST compatibility interpreter. This is a hybrid VM, not yet a fully native implementation of every SIMPLE feature. Functions and their normal control flow compile to VM instructions.
+
+## Run in GitHub Codespaces
+
 ```bash
 python3 simple.py examples/demo.simple
 ```
 
-## Compile to bytecode
-```bash
-python3 simple.py compile examples/demo.simple
-```
-This creates `examples/demo.sbc`.
+## Compile and run
 
-## Run compiled bytecode
-```bash
-python3 simple.py run examples/demo.sbc
-```
-
-## What runs as VM instructions?
-The compiler currently emits stack instructions for:
-- constants and variable loads/stores
-- typed variable declarations
-- arithmetic, comparisons, unary operations
-- list and dictionary literals
-- indexing and length
-- printing
-- if/else and while control flow
-- jumps and conditional jumps
-
-Example bytecode:
-```text
-PUSH_CONST 10
-STORE x
-PUSH_CONST 20
-STORE y
-LOAD x
-LOAD y
-BINARY +
-PRINT
-HALT
-```
-
-## Compatibility during migration
-Some advanced statements (including function definitions/calls, for-each loops, imports, file operations, list mutations, and try/except) still execute through the existing AST interpreter compatibility path. This keeps existing SIMPLE programs working while those features are migrated to native VM instructions in later releases.
-
-The VM bytecode format is version 2. Recompile older `.sbc` files using this version of `simple.py`.
-
-## Suggested workflow
 ```bash
 python3 simple.py compile examples/demo.simple
 python3 simple.py run examples/demo.sbc
 ```
+
+## Run tests
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+## Install into an existing `/workspaces/Simple` project
+
+Extract this ZIP, then copy `SIMPLE_v1_2/simple.py` over your project's `simple.py`. Copy the new `examples/demo.simple` and `tests` folder as well. Recompile source programs because v1.2 uses bytecode format version 3.

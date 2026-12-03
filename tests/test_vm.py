@@ -43,15 +43,57 @@ class StackVMTests(unittest.TestCase):
         output, _ = self.run_compiled(source)
         self.assertEqual(output, "3\nAli\n")
 
+    def test_functions_are_native_and_recursive(self):
+        source = "\n".join([
+            "define function double(n):", "    return n * 2", "end function",
+            "define function factorial(n):", "    if n <= 1:", "        return 1",
+            "    else:", "        return n * call factorial(n - 1)", "    end if", "end function",
+            "show call double(21)", "show call factorial(5)", "call double(3)", ""
+        ])
+        output, instructions = self.run_compiled(source)
+        self.assertEqual(output, "42\n120\n")
+        opcodes = [item["opcode"] for item in instructions]
+        self.assertIn("DEFINE_FUNCTION", opcodes)
+        self.assertIn("CALL", opcodes)
+        self.assertIn("RETURN", opcodes)
+        self.assertNotIn("EXECUTE_AST", opcodes)
+
+    def test_function_scope_is_restored(self):
+        source = "\n".join([
+            "set outside to 100", "define function change(value):",
+            "    set outside to value", "    return outside", "end function",
+            "show call change(7)", "show outside", ""
+        ])
+        output, _ = self.run_compiled(source)
+        self.assertEqual(output, "7\n100\n")
+
+    def test_return_from_compatibility_loop_inside_function(self):
+        source = "\n".join([
+            "define function first(items):", "    for each item in items:",
+            "        return item", "    end for", "    return 0", "end function",
+            "show call first([4, 5])", ""
+        ])
+        output, _ = self.run_compiled(source)
+        self.assertEqual(output, "4\n")
+
+    def test_function_argument_count_error(self):
+        source = "define function one(x):\n    return x\nend function\nshow call one()\n"
+        with self.assertRaisesRegex(simple.SimpleError, "expects 1 argument"):
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "bad.simple"
+                bytecode = Path(folder) / "bad.sbc"
+                path.write_text(source, encoding="utf-8")
+                simple.Compiler().compile_file(path, bytecode)
+                simple.run_bytecode(bytecode)
+
     def test_advanced_ast_compatibility(self):
         source = "\n".join([
-            "define function double(number):", "    return number * 2", "end function",
-            "show call double(21)", 'for each name in ["Ali", "Sara"]:', "    show name",
-            "end for", "try:", "    show missing_value", "except problem:",
+            'for each name in ["Ali", "Sara"]:', "    show name", "end for",
+            "try:", "    show missing_value", "except problem:",
             '    show "caught"', "end try", ""
         ])
         output, instructions = self.run_compiled(source)
-        self.assertEqual(output, "42\nAli\nSara\ncaught\n")
+        self.assertEqual(output, "Ali\nSara\ncaught\n")
         self.assertIn("EXECUTE_AST", [item["opcode"] for item in instructions])
 
     def test_logical_short_circuit(self):
