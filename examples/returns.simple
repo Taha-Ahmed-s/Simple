@@ -1,7 +1,9 @@
 define function add(a, b):
     return a + b
 
+end function
 set answer to call add(20, 22)
 show answer
 
 show call add(3, 4)
+

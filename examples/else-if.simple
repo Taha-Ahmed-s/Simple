@@ -1,0 +1,11 @@
+set score to 85
+
+if score is greater than or equal to 90:
+    show "Grade A"
+else if score is greater than or equal to 80:
+    show "Grade B"
+else if score is greater than or equal to 70:
+    show "Grade C"
+else:
+    show "Failed"
+end if

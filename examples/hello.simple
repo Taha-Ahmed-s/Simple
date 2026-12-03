@@ -4,3 +4,4 @@ if age is greater than or equal to 18:
     show "Adult"
 else:
     show "Minor"
+end if

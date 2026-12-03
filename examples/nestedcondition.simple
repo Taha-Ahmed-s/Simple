@@ -1,0 +1,12 @@
+set age to 20
+set has_id to true
+
+if age is greater than or equal to 18:
+    if has_id:
+        show "Entry allowed"
+    else:
+        show "ID required"
+    end if
+else:
+    show "Too young"
+end if
