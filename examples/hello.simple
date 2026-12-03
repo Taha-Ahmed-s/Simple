@@ -1,2 +1,5 @@
-show "Hello from SIMPLE!"
-show "Hello from SIMPLE!"
+define function greet(name):
+    show name
+
+call greet("Ali")
+call greet("Sara")
