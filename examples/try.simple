@@ -1,0 +1,2 @@
+create number age = 20
+set age to "twenty"

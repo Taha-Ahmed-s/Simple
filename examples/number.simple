@@ -7,6 +7,3 @@ show age
 show name
 show is_student
 show scores
-
-create number age = 20
-set age to "twenty"

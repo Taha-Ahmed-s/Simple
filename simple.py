@@ -1,6 +1,6 @@
 """
-SIMPLE v0.7 — a tiny, from-scratch interpreter.
-Supports functions, return values, explicit block endings, conditions, and basic type declarations.
+SIMPLE v0.8 — a tiny, from-scratch interpreter.
+Supports functions, return values, conditions, while/for-each loops, list operations, and basic types.
 """
 
 from dataclasses import dataclass
@@ -155,6 +155,14 @@ class If: condition: object; body: list; else_body: list
 @dataclass
 class RepeatUntil: condition: object; body: list
 @dataclass
+class While: condition: object; body: list
+@dataclass
+class ForEach: name: str; iterable: object; body: list
+@dataclass
+class ListOperation: operation: str; value: object; name: str
+@dataclass
+class Length: value: object
+@dataclass
 class FunctionDefinition: name: str; parameters: list; body: list
 @dataclass
 class CallFunction: name: str; arguments: list
@@ -229,6 +237,14 @@ class Parser:
                 return self.if_statement()
             if word == "repeat":
                 return self.repeat_statement()
+            if word == "while":
+                return self.while_statement()
+            if word == "for":
+                return self.for_statement()
+            if word == "add":
+                return self.list_operation_statement("add")
+            if word == "remove":
+                return self.list_operation_statement("remove")
             if word == "define":
                 return self.function_definition()
             if word == "call":
@@ -346,6 +362,42 @@ class Parser:
             self.expect_end_marker("repeat")
             return RepeatUntil(condition, body)
         raise SimpleError(f"Line {self.current().line}: expected 'repeat until condition:'.")
+
+    def while_statement(self):
+        self.advance()  # while
+        self.match("(")
+        condition = self.expression()
+        self.match(")")
+        self.expect(":", "expected ':' after while condition")
+        body = self.block()
+        self.expect_end_marker("while")
+        return While(condition, body)
+
+    def for_statement(self):
+        self.advance()  # for
+        # Natural-English: for each item in items:
+        # Compact:        for item in items:
+        if self.current().kind == "WORD" and self.current().value.lower() == "each":
+            self.advance()
+        name = self.expect("WORD", "expected a loop variable after 'for'").value
+        keyword = self.expect("WORD", "expected 'in' after the loop variable")
+        if keyword.value.lower() != "in":
+            raise SimpleError(f"Line {keyword.line}: expected 'in' after the loop variable.")
+        iterable = self.expression()
+        self.expect(":", "expected ':' after for-each expression")
+        body = self.block()
+        self.expect_end_marker("for")
+        return ForEach(name, iterable, body)
+
+    def list_operation_statement(self, operation):
+        start = self.advance()
+        value = self.expression()
+        relation = self.expect("WORD", f"expected 'to' after value" if operation == "add" else "expected 'from' after value")
+        expected = "to" if operation == "add" else "from"
+        if relation.value.lower() != expected:
+            raise SimpleError(f"Line {relation.line}: expected '{expected}'.")
+        name = self.expect("WORD", "expected a list variable name").value
+        return ListOperation(operation, value, name)
 
     def block(self):
         self.expect("NEWLINE", "expected a new line after ':'")
@@ -526,6 +578,15 @@ class Parser:
             if word == "true": return Boolean(True)
             if word == "false": return Boolean(False)
             if word == "not": return Unary("not", self.expression(6))
+            if word == "length":
+                if self.match("("):
+                    value = self.expression()
+                    self.expect(")", "expected ')' after length argument")
+                    return Length(value)
+                if self.current().kind == "WORD" and self.current().value.lower() == "of":
+                    self.advance()
+                    return Length(self.expression(6))
+                raise SimpleError(f"Line {token.line}: expected 'of' or '(' after length.")
             if word == "minus": return Unary("-", self.expression(6))
             return Variable(token.value)
         if token.kind == "-":
@@ -578,6 +639,11 @@ class Interpreter:
             return self.variables[node.name]
         if isinstance(node, ListLiteral):
             return [self.evaluate(x) for x in node.items]
+        if isinstance(node, Length):
+            value = self.evaluate(node.value)
+            if not isinstance(value, (list, str)):
+                raise SimpleError("length expects a list or text value.")
+            return len(value)
         if isinstance(node, Unary):
             value = self.evaluate(node.right)
             return not value if node.op == "not" else -value
@@ -690,6 +756,52 @@ class Interpreter:
                 self.execute_block(statement.body)
             else:
                 self.execute_block(statement.else_body)
+        elif isinstance(statement, ListOperation):
+            if statement.name not in self.variables:
+                raise SimpleError(f"Unknown list: {statement.name}")
+            target = self.variables[statement.name]
+            if not isinstance(target, list):
+                raise SimpleError(f"Variable {statement.name!r} is not a list.")
+            value = self.evaluate(statement.value)
+            if statement.operation == "add":
+                target.append(value)
+            else:
+                try:
+                    target.remove(value)
+                except ValueError:
+                    raise SimpleError(f"Cannot remove {value!r}: it is not in {statement.name}.")
+        elif isinstance(statement, While):
+            count = 0
+            while self.evaluate(statement.condition):
+                if count >= self.max_loop_iterations:
+                    raise SimpleError("Loop safety limit reached (100,000 iterations).")
+                self.execute_block(statement.body)
+                count += 1
+        elif isinstance(statement, ForEach):
+            values = self.evaluate(statement.iterable)
+            if not isinstance(values, (list, str)):
+                raise SimpleError("A for-each loop needs a list or text value.")
+            # The loop variable exists only inside this loop.
+            had_value = statement.name in self.variables
+            old_value = self.variables.get(statement.name)
+            had_type = statement.name in self.variable_types
+            old_type = self.variable_types.get(statement.name)
+            try:
+                for index, value in enumerate(list(values)):
+                    if index >= self.max_loop_iterations:
+                        raise SimpleError("Loop safety limit reached (100,000 iterations).")
+                    self.variables[statement.name] = value
+                    self.variable_types.pop(statement.name, None)
+                    self.execute_block(statement.body)
+            finally:
+                if had_value:
+                    self.variables[statement.name] = old_value
+                else:
+                    self.variables.pop(statement.name, None)
+                if had_type:
+                    self.variable_types[statement.name] = old_type
+                else:
+                    self.variable_types.pop(statement.name, None)
         elif isinstance(statement, RepeatUntil):
             count = 0
             while not self.evaluate(statement.condition):
