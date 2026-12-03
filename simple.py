@@ -1,6 +1,6 @@
 """
-SIMPLE v0.3 — a tiny, from-scratch interpreter.
-Supports English-style and compact syntax, functions, and function parameters.
+SIMPLE v0.5 — a tiny, from-scratch interpreter.
+Supports functions, parameters, return values, explicit block endings, and else.
 """
 
 from dataclasses import dataclass
@@ -149,7 +149,7 @@ class ChangeVariable: name: str; op: str; value: object
 @dataclass
 class Show: value: object
 @dataclass
-class If: condition: object; body: list
+class If: condition: object; body: list; else_body: list
 @dataclass
 class RepeatUntil: condition: object; body: list
 @dataclass
@@ -272,6 +272,15 @@ class Parser:
             value = self.expression()
         return Show(value)
 
+    def expect_end_marker(self, block_name):
+        self.skip_newlines()
+        token = self.expect("WORD", f"expected 'end {block_name}'")
+        if token.value.lower() != "end":
+            raise SimpleError(f"Line {token.line}: expected 'end {block_name}'.")
+        name = self.expect("WORD", f"expected '{block_name}' after 'end'")
+        if name.value.lower() != block_name:
+            raise SimpleError(f"Line {name.line}: expected 'end {block_name}'.")
+
     def if_statement(self):
         self.advance()
         self.match("(")  # optional compact-style parentheses
@@ -279,7 +288,15 @@ class Parser:
         if self.tokens[self.pos - 1].kind != ")":
             self.match(")")  # optional closing parenthesis, if present
         self.expect(":", "expected ':' after if condition")
-        return If(condition, self.block())
+        body = self.block()
+        else_body = []
+        self.skip_newlines()
+        if self.current().kind == "WORD" and self.current().value.lower() == "else":
+            self.advance()
+            self.expect(":", "expected ':' after else")
+            else_body = self.block()
+        self.expect_end_marker("if")
+        return If(condition, body, else_body)
 
     def repeat_statement(self):
         self.advance()
@@ -289,8 +306,10 @@ class Parser:
             condition = self.expression()
             self.match(")")
             self.expect(":", "expected ':' after repeat-until condition")
-            return RepeatUntil(condition, self.block())
-        raise SimpleError(f"Line {self.current().line}: v0.1 supports 'repeat until condition:'.")
+            body = self.block()
+            self.expect_end_marker("repeat")
+            return RepeatUntil(condition, body)
+        raise SimpleError(f"Line {self.current().line}: expected 'repeat until condition:'.")
 
     def block(self):
         self.expect("NEWLINE", "expected a new line after ':'")
@@ -320,7 +339,9 @@ class Parser:
         if len(parameters) != len(set(parameters)):
             raise SimpleError(f"Line {keyword.line}: duplicate function parameter.")
         self.expect(":", "expected ':' after function name or parameters")
-        return FunctionDefinition(name, parameters, self.block())
+        body = self.block()
+        self.expect_end_marker("function")
+        return FunctionDefinition(name, parameters, body)
 
     def function_call(self):
         return self.parse_call()
@@ -577,6 +598,8 @@ class Interpreter:
         elif isinstance(statement, If):
             if self.evaluate(statement.condition):
                 self.execute_block(statement.body)
+            else:
+                self.execute_block(statement.else_body)
         elif isinstance(statement, RepeatUntil):
             count = 0
             while not self.evaluate(statement.condition):

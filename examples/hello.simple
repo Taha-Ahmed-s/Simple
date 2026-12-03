@@ -1,6 +1,6 @@
-define function add(a, b):
-    return a + b
+set age to 20
 
-set answer to call add(20, 22)
-
-show answer
+if age is greater than or equal to 18:
+    show "Adult"
+else:
+    show "Minor"
