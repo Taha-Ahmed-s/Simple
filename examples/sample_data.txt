@@ -1,0 +1,1 @@
+SIMPLE v0.9 can write files. It can append text too.

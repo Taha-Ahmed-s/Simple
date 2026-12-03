@@ -1,68 +1,66 @@
-# SIMPLE v0.1
+# SIMPLE v1.0 compiler prototype
 
-A beginner-friendly prototype of the SIMPLE programming language. The interpreter is written in Python, but its tokenizer, parser, AST and execution rules are implemented in this project rather than delegated to another language framework.
+SIMPLE now has an interpreter and a portable bytecode compiler.
 
-## Requirements
+## Run source directly
 
-- Windows 10 or 11
-- Python 3.10 or newer
-
-## Run on Windows
-
-1. Install Python from https://www.python.org/downloads/
-2. During installation, check **Add Python to PATH**.
-3. Extract this ZIP file.
-4. Open the extracted `simple_v0_1` folder in File Explorer.
-5. Click the address bar, type `cmd`, and press Enter.
-6. Run:
-
-   `python simple.py examples\hello.simple`
-
-If `python` is not recognized, try:
-
-   `py simple.py examples\hello.simple`
-
-## Try your own program
-
-Create a file named `my_program.simple` and write:
-
-```simple
-set number to 10
-increase number by 5
-
-if number is greater than 10:
-    show "SIMPLE is running!"
-    show number
+```bash
+python3 simple.py examples/demo.simple
 ```
 
-Run it:
+## Compile a SIMPLE program
 
-`python simple.py my_program.simple`
-
-Expected output:
-
-```text
-SIMPLE is running!
-15
+```bash
+python3 simple.py compile examples/demo.simple
 ```
 
-## Supported in v0.1
+This creates `examples/demo.sbc`.
 
-- Variables: `set x to 10`, `let x = 10`
-- Arithmetic: `+`, `-`, `*`, `/`, `%`
-- English arithmetic: `x plus 2`, `x minus 2`, `x times 2`, `x divided by 2`
-- Changes: `increase x by 1`, `decrease x by 1`, `x++`, `x--`, `x += 2`
-- Output: `show x`, `show(x)`
-- Conditions: `if x is greater than 5:`, `if (x > 5):`
-- Loops: `repeat until x is greater than 5:`
-- Lists: `[1, 2, 3]` (currently usable as values)
-- Comments beginning with `#`
+Choose an output filename if desired:
 
-## Current limitations
+```bash
+python3 simple.py compile examples/demo.simple build/demo.sbc
+```
 
-This is an early v0.1 prototype, not yet a production language. It does not yet support user-defined functions, `else`, imports, classes, static types, AI operations, or a bytecode compiler. Error messages and grammar will improve as the parser evolves.
+## Run compiled bytecode
 
-## Project layout
+```bash
+python3 simple.py run examples/demo.sbc
+```
 
-- `simple.py` — tokenizer, parser, AST and interpreter
-- `examples/hello.simple` — example program
+## What is this compiler?
+
+The compiler checks and parses SIMPLE source, then emits a versioned `.sbc`
+portable bytecode file. The bytecode stores validated SIMPLE syntax-tree
+instructions in a JSON container. The SIMPLE runtime loads those instructions
+and executes them.
+
+This is an early portable bytecode compiler, **not yet a native machine-code
+compiler**. It does not produce `.exe` files. A future compiler milestone can
+add a stack-based virtual machine and native-code backends.
+
+## Existing features
+
+The compiler supports the language constructs already implemented in the
+v0.9 interpreter, including functions, conditions, loops, lists, dictionaries,
+modules, file operations, built-ins, and try/except.
+
+Module imports are resolved at runtime relative to the compiled `.sbc` file.
+Keep imported `.simple` module files beside the compiled program (or in the
+same relative folder structure).
+
+## Codespaces setup
+
+```bash
+unzip SIMPLE_v1_0_Codespaces.zip -d simple_v1_0
+cp simple_v1_0/simple.py simple.py
+cp simple_v1_0/examples/demo.simple examples/demo.simple
+cp simple_v1_0/examples/greetings.simple examples/greetings.simple
+```
+
+Compile and run:
+
+```bash
+python3 simple.py compile examples/demo.simple
+python3 simple.py run examples/demo.sbc
+```

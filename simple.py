@@ -1,9 +1,10 @@
 """
-SIMPLE v0.9 — a tiny, from-scratch interpreter.
+SIMPLE v1.0 — a tiny, from-scratch interpreter.
 Supports functions, return values, conditions, while/for-each loops, list operations, and basic types.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, is_dataclass
+import json
 import sys
 from pathlib import Path
 
@@ -1035,20 +1036,169 @@ class Interpreter:
                 count += 1
 
 
+
+# SIMPLE portable bytecode compiler.
+BYTECODE_FORMAT = "SIMPLE_BYTECODE"
+BYTECODE_VERSION = 1
+
+
+def encode_node(value):
+    """Convert AST values into safe, JSON-compatible bytecode data."""
+    if is_dataclass(value):
+        return {
+            "__node__": type(value).__name__,
+            "fields": {field.name: encode_node(getattr(value, field.name))
+                       for field in fields(value)}
+        }
+    if isinstance(value, list):
+        return [encode_node(item) for item in value]
+    if isinstance(value, tuple):
+        return {"__tuple__": [encode_node(item) for item in value]}
+    return value
+
+
+def decode_node(value):
+    """Rebuild AST nodes from bytecode, allowing only known SIMPLE node types."""
+    if isinstance(value, list):
+        return [decode_node(item) for item in value]
+    if isinstance(value, dict):
+        if "__tuple__" in value:
+            return tuple(decode_node(item) for item in value["__tuple__"])
+        if "__node__" in value:
+            node_name = value["__node__"]
+            node_class = AST_NODE_TYPES.get(node_name)
+            if node_class is None:
+                raise SimpleError(f"Invalid bytecode: unknown instruction {node_name!r}.")
+            raw_fields = value.get("fields", {})
+            expected = {field.name for field in fields(node_class)}
+            if set(raw_fields) != expected:
+                raise SimpleError(f"Invalid bytecode: incorrect fields for {node_name}.")
+            arguments = {name: decode_node(item) for name, item in raw_fields.items()}
+            return node_class(**arguments)
+        return {key: decode_node(item) for key, item in value.items()}
+    return value
+
+
+AST_NODE_TYPES = {
+    cls.__name__: cls
+    for cls in (
+        Number, String, Boolean, Variable, ListLiteral, Unary, Binary,
+        SetVariable, CreateVariable, ChangeVariable, Show, If, RepeatUntil,
+        While, ForEach, ListOperation, Length, DictionaryLiteral, Index,
+        SetIndex, BuiltinCall, ReadFile, WriteFile, ImportModule, TryExcept,
+        FunctionDefinition, CallFunction, Return
+    )
+}
+
+
+class Compiler:
+    """Compile SIMPLE source into portable JSON-based SIMPLE bytecode."""
+
+    def compile_source(self, source, source_name="<memory>"):
+        tokens = Lexer().tokenize(source)
+        tree = Parser(tokens).parse()
+        instructions = [
+            {"opcode": "EXECUTE_AST", "operand": encode_node(statement)}
+            for statement in tree
+        ]
+        return {
+            "format": BYTECODE_FORMAT,
+            "version": BYTECODE_VERSION,
+            "source_name": Path(source_name).name if source_name != "<memory>" else source_name,
+            "instructions": instructions
+        }
+
+    def compile_file(self, source_path, output_path=None):
+        source_path = Path(source_path).resolve()
+        if not source_path.is_file():
+            raise SimpleError(f"Source file not found: {source_path}")
+        if output_path is None:
+            output_path = source_path.with_suffix(".sbc")
+        output_path = Path(output_path).resolve()
+
+        source = source_path.read_text(encoding="utf-8")
+        program = self.compile_source(source, str(source_path))
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(
+            json.dumps(program, ensure_ascii=False, indent=2),
+            encoding="utf-8"
+        )
+        return output_path
+
+
+def load_bytecode(bytecode_path):
+    path = Path(bytecode_path).resolve()
+    try:
+        program = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise SimpleError(f"Could not load bytecode {str(path)!r}: {error}")
+
+    if not isinstance(program, dict) or program.get("format") != BYTECODE_FORMAT:
+        raise SimpleError("This file is not a valid SIMPLE bytecode program.")
+    if program.get("version") != BYTECODE_VERSION:
+        raise SimpleError(
+            f"Unsupported SIMPLE bytecode version: {program.get('version')!r}."
+        )
+    instructions = program.get("instructions")
+    if not isinstance(instructions, list):
+        raise SimpleError("Invalid bytecode: missing instruction list.")
+
+    statements = []
+    for index, instruction in enumerate(instructions, 1):
+        if not isinstance(instruction, dict) or instruction.get("opcode") != "EXECUTE_AST":
+            raise SimpleError(f"Invalid bytecode instruction at position {index}.")
+        if "operand" not in instruction:
+            raise SimpleError(f"Invalid bytecode instruction at position {index}: missing operand.")
+        statements.append(decode_node(instruction["operand"]))
+    return statements
+
+
 def run(source, filename=None):
     tokens = Lexer().tokenize(source)
     tree = Parser(tokens).parse()
     Interpreter(current_file=filename).execute_block(tree)
 
 
+def run_bytecode(filename):
+    statements = load_bytecode(filename)
+    Interpreter(current_file=filename).execute_block(statements)
+
+
 def main():
-    if len(sys.argv) != 2:
-        print("Usage: python simple.py your_program.simple")
+    args = sys.argv[1:]
+    if not args:
+        print("SIMPLE programming language")
+        print("Usage:")
+        print("  python simple.py <program.simple>")
+        print("  python simple.py compile <program.simple> [output.sbc]")
+        print("  python simple.py run <program.sbc>")
         raise SystemExit(2)
-    filename = sys.argv[1]
+
     try:
-        with open(filename, "r", encoding="utf-8") as file:
-            run(file.read(), filename=filename)
+        if args[0] == "compile":
+            if len(args) not in (2, 3):
+                print("Usage: python simple.py compile <program.simple> [output.sbc]")
+                raise SystemExit(2)
+            output = Compiler().compile_file(
+                args[1], args[2] if len(args) == 3 else None
+            )
+            print(f"Compiled successfully: {output}")
+            print(f"Bytecode version: {BYTECODE_VERSION}")
+        elif args[0] == "run":
+            if len(args) != 2:
+                print("Usage: python simple.py run <program.sbc>")
+                raise SystemExit(2)
+            run_bytecode(args[1])
+        elif len(args) == 1:
+            filename = args[0]
+            source_path = Path(filename)
+            run(source_path.read_text(encoding="utf-8"), filename=filename)
+        else:
+            print("Unknown command.")
+            print("Use: python simple.py <program.simple>")
+            print(" or: python simple.py compile <program.simple> [output.sbc]")
+            print(" or: python simple.py run <program.sbc>")
+            raise SystemExit(2)
     except (OSError, SimpleError) as error:
         print(f"SIMPLE error: {error}", file=sys.stderr)
         raise SystemExit(1)

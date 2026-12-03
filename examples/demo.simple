@@ -1,47 +1,28 @@
-# SIMPLE v0.9 demo
-# Dictionaries, built-in functions, files, modules, and error handling
+# SIMPLE v1.0 compiler demo
 
-show "=== SIMPLE v0.9 ==="
+show "Compiled SIMPLE program is running!"
 
-# 1. Dictionaries
 create dictionary student = {"name": "Ali", "score": 95}
-show "Student name:"
+set student["score"] to 99
 show student["name"]
-
-set student["score"] to 98
-show "Updated score:"
 show student["score"]
 
-show "Dictionary keys:"
-show keys(student)
+define function double(number):
+    return number * 2
+end function
 
-# 2. Built-in functions
-show "Value type:"
-show type_of(student)
+show call double(21)
 
-show "Does the student record contain name?"
-show contains(student, "name")
+set numbers to [1, 2, 3]
+for each number in numbers:
+    show number
+end for
 
-show "Convert text to a number:"
-show to_number("42")
-
-# 3. Modules
-import greetings
-show call greet("SIMPLE")
-
-# 4. File handling
-write "SIMPLE v0.9 can write files." to file "sample_data.txt"
-append " It can append text too." to file "sample_data.txt"
-read file "sample_data.txt" into saved_text
-show "File contents:"
-show saved_text
-
-# 5. Error handling
 try:
-    show unknown_variable
+    show missing_value
 except problem:
-    show "An error was caught safely:"
+    show "Handled error:"
     show problem
 end try
 
-show "The program continued after handling the error."
+show "Compilation and execution completed."
