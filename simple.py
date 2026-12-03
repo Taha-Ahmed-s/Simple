@@ -1,6 +1,6 @@
 """
-SIMPLE v0.1 — a tiny, from-scratch interpreter.
-Supports English-style and compact syntax in the same .simple file.
+SIMPLE v0.3 — a tiny, from-scratch interpreter.
+Supports English-style and compact syntax, functions, and function parameters.
 """
 
 from dataclasses import dataclass
@@ -153,9 +153,9 @@ class If: condition: object; body: list
 @dataclass
 class RepeatUntil: condition: object; body: list
 @dataclass
-class FunctionDefinition: name: str; body: list
+class FunctionDefinition: name: str; parameters: list; body: list
 @dataclass
-class CallFunction: name: str
+class CallFunction: name: str; arguments: list
 
 
 class Parser:
@@ -301,13 +301,29 @@ class Parser:
         if keyword.value.lower() != "function":
             raise SimpleError(f"Line {keyword.line}: expected 'function' after 'define'.")
         name = self.expect("WORD", "expected a function name").value
-        self.expect(":", "expected ':' after function name")
-        return FunctionDefinition(name, self.block())
+        parameters = []
+        if self.match("("):
+            if not self.check(")"):
+                parameters.append(self.expect("WORD", "expected a parameter name").value)
+                while self.match(","):
+                    parameters.append(self.expect("WORD", "expected a parameter name after ','").value)
+            self.expect(")", "expected ')' after function parameters")
+        if len(parameters) != len(set(parameters)):
+            raise SimpleError(f"Line {keyword.line}: duplicate function parameter.")
+        self.expect(":", "expected ':' after function name or parameters")
+        return FunctionDefinition(name, parameters, self.block())
 
     def function_call(self):
         self.advance()  # call
         name = self.expect("WORD", "expected a function name after 'call'").value
-        return CallFunction(name)
+        arguments = []
+        if self.match("("):
+            if not self.check(")"):
+                arguments.append(self.expression())
+                while self.match(","):
+                    arguments.append(self.expression())
+            self.expect(")", "expected ')' after function arguments")
+        return CallFunction(name, arguments)
 
     def compact_assignment(self):
         name = self.advance().value
@@ -488,11 +504,25 @@ class Interpreter:
         if isinstance(statement, FunctionDefinition):
             if statement.name in self.functions:
                 raise SimpleError(f"Function already defined: {statement.name}")
-            self.functions[statement.name] = statement.body
+            self.functions[statement.name] = statement
         elif isinstance(statement, CallFunction):
             if statement.name not in self.functions:
                 raise SimpleError(f"Unknown function: {statement.name}")
-            self.execute_block(self.functions[statement.name])
+            definition = self.functions[statement.name]
+            if len(statement.arguments) != len(definition.parameters):
+                raise SimpleError(
+                    f"Function {statement.name} expects {len(definition.parameters)} argument(s), "
+                    f"but received {len(statement.arguments)}."
+                )
+            values = [self.evaluate(argument) for argument in statement.arguments]
+            previous_variables = self.variables
+            self.variables = dict(previous_variables)
+            try:
+                for parameter, value in zip(definition.parameters, values):
+                    self.variables[parameter] = value
+                self.execute_block(definition.body)
+            finally:
+                self.variables = previous_variables
         elif isinstance(statement, SetVariable):
             self.variables[statement.name] = self.evaluate(statement.value)
         elif isinstance(statement, ChangeVariable):
