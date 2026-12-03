@@ -1,5 +1,6 @@
-define function greet(name):
-    show name
+define function add(a, b):
+    return a + b
 
-call greet("Ali")
-call greet("Sara")
+set answer to call add(20, 22)
+
+show answer

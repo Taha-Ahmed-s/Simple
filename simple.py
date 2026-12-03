@@ -156,6 +156,13 @@ class RepeatUntil: condition: object; body: list
 class FunctionDefinition: name: str; parameters: list; body: list
 @dataclass
 class CallFunction: name: str; arguments: list
+@dataclass
+class Return: value: object
+
+
+class ReturnSignal(Exception):
+    def __init__(self, value):
+        self.value = value
 
 
 class Parser:
@@ -222,6 +229,8 @@ class Parser:
                 return self.function_definition()
             if word == "call":
                 return self.function_call()
+            if word == "return":
+                return self.return_statement()
             if word in ("true", "false"):
                 raise SimpleError(f"Line {token.line}: expected a statement, not {word}.")
             # compact assignment/increment, e.g. score++, score += 2
@@ -314,7 +323,11 @@ class Parser:
         return FunctionDefinition(name, parameters, self.block())
 
     def function_call(self):
-        self.advance()  # call
+        return self.parse_call()
+
+    def parse_call(self, call_already_consumed=False):
+        if not call_already_consumed:
+            self.expect("WORD", "expected 'call'")  # call
         name = self.expect("WORD", "expected a function name after 'call'").value
         arguments = []
         if self.match("("):
@@ -324,6 +337,12 @@ class Parser:
                     arguments.append(self.expression())
             self.expect(")", "expected ')' after function arguments")
         return CallFunction(name, arguments)
+
+    def return_statement(self):
+        self.advance()  # return
+        if self.check("NEWLINE") or self.check("DEDENT") or self.check("EOF"):
+            return Return(None)
+        return Return(self.expression())
 
     def compact_assignment(self):
         name = self.advance().value
@@ -445,6 +464,8 @@ class Parser:
             return ListLiteral(items)
         if token.kind == "WORD":
             word = token.value.lower()
+            if word == "call":
+                return self.parse_call(call_already_consumed=True)
             if word == "true": return Boolean(True)
             if word == "false": return Boolean(False)
             if word == "not": return Unary("not", self.expression(6))
@@ -459,9 +480,11 @@ class Interpreter:
     def __init__(self, max_loop_iterations=100_000):
         self.variables = {}
         self.functions = {}
+        self.function_depth = 0
         self.max_loop_iterations = max_loop_iterations
 
     def evaluate(self, node):
+        if isinstance(node, CallFunction): return self.invoke_function(node)
         if isinstance(node, Number): return node.value
         if isinstance(node, String): return node.value
         if isinstance(node, Boolean): return node.value
@@ -496,6 +519,32 @@ class Interpreter:
                 raise SimpleError(f"Invalid operation: {left!r} {node.op} {right!r}")
         raise SimpleError("Internal error: unknown expression.")
 
+    def invoke_function(self, call):
+        if call.name not in self.functions:
+            raise SimpleError(f"Unknown function: {call.name}")
+        definition = self.functions[call.name]
+        if len(call.arguments) != len(definition.parameters):
+            raise SimpleError(
+                f"Function {call.name} expects {len(definition.parameters)} argument(s), "
+                f"but received {len(call.arguments)}."
+            )
+        values = [self.evaluate(argument) for argument in call.arguments]
+        previous_variables = self.variables
+        self.variables = dict(previous_variables)
+        try:
+            for parameter, value in zip(definition.parameters, values):
+                self.variables[parameter] = value
+            self.function_depth += 1
+            try:
+                self.execute_block(definition.body)
+            except ReturnSignal as result:
+                return result.value
+            finally:
+                self.function_depth -= 1
+            return None
+        finally:
+            self.variables = previous_variables
+
     def execute_block(self, statements):
         for statement in statements:
             self.execute(statement)
@@ -506,23 +555,11 @@ class Interpreter:
                 raise SimpleError(f"Function already defined: {statement.name}")
             self.functions[statement.name] = statement
         elif isinstance(statement, CallFunction):
-            if statement.name not in self.functions:
-                raise SimpleError(f"Unknown function: {statement.name}")
-            definition = self.functions[statement.name]
-            if len(statement.arguments) != len(definition.parameters):
-                raise SimpleError(
-                    f"Function {statement.name} expects {len(definition.parameters)} argument(s), "
-                    f"but received {len(statement.arguments)}."
-                )
-            values = [self.evaluate(argument) for argument in statement.arguments]
-            previous_variables = self.variables
-            self.variables = dict(previous_variables)
-            try:
-                for parameter, value in zip(definition.parameters, values):
-                    self.variables[parameter] = value
-                self.execute_block(definition.body)
-            finally:
-                self.variables = previous_variables
+            self.invoke_function(statement)
+        elif isinstance(statement, Return):
+            if self.function_depth == 0:
+                raise SimpleError("'return' can only be used inside a function.")
+            raise ReturnSignal(self.evaluate(statement.value) if statement.value is not None else None)
         elif isinstance(statement, SetVariable):
             self.variables[statement.name] = self.evaluate(statement.value)
         elif isinstance(statement, ChangeVariable):
