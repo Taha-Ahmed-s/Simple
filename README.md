@@ -1,65 +1,57 @@
-# SIMPLE v1.0 compiler prototype
+# SIMPLE v1.1 — Stack-Based Virtual Machine
 
-SIMPLE now has an interpreter and a portable bytecode compiler.
+This release introduces a real stack-based bytecode execution engine while preserving the v1.0 language features.
+
+## Requirements
+- Python 3.10 or newer
+- No third-party packages required
 
 ## Run source directly
-
 ```bash
 python3 simple.py examples/demo.simple
 ```
 
-## Compile a SIMPLE program
-
+## Compile to bytecode
 ```bash
 python3 simple.py compile examples/demo.simple
 ```
-
 This creates `examples/demo.sbc`.
 
-Choose an output filename if desired:
-
-```bash
-python3 simple.py compile examples/demo.simple build/demo.sbc
-```
-
 ## Run compiled bytecode
-
 ```bash
 python3 simple.py run examples/demo.sbc
 ```
 
-## What is this compiler?
+## What runs as VM instructions?
+The compiler currently emits stack instructions for:
+- constants and variable loads/stores
+- typed variable declarations
+- arithmetic, comparisons, unary operations
+- list and dictionary literals
+- indexing and length
+- printing
+- if/else and while control flow
+- jumps and conditional jumps
 
-The compiler checks and parses SIMPLE source, then emits a versioned `.sbc`
-portable bytecode file. The bytecode stores validated SIMPLE syntax-tree
-instructions in a JSON container. The SIMPLE runtime loads those instructions
-and executes them.
-
-This is an early portable bytecode compiler, **not yet a native machine-code
-compiler**. It does not produce `.exe` files. A future compiler milestone can
-add a stack-based virtual machine and native-code backends.
-
-## Existing features
-
-The compiler supports the language constructs already implemented in the
-v0.9 interpreter, including functions, conditions, loops, lists, dictionaries,
-modules, file operations, built-ins, and try/except.
-
-Module imports are resolved at runtime relative to the compiled `.sbc` file.
-Keep imported `.simple` module files beside the compiled program (or in the
-same relative folder structure).
-
-## Codespaces setup
-
-```bash
-unzip SIMPLE_v1_0_Codespaces.zip -d simple_v1_0
-cp simple_v1_0/simple.py simple.py
-cp simple_v1_0/examples/demo.simple examples/demo.simple
-cp simple_v1_0/examples/greetings.simple examples/greetings.simple
+Example bytecode:
+```text
+PUSH_CONST 10
+STORE x
+PUSH_CONST 20
+STORE y
+LOAD x
+LOAD y
+BINARY +
+PRINT
+HALT
 ```
 
-Compile and run:
+## Compatibility during migration
+Some advanced statements (including function definitions/calls, for-each loops, imports, file operations, list mutations, and try/except) still execute through the existing AST interpreter compatibility path. This keeps existing SIMPLE programs working while those features are migrated to native VM instructions in later releases.
 
+The VM bytecode format is version 2. Recompile older `.sbc` files using this version of `simple.py`.
+
+## Suggested workflow
 ```bash
 python3 simple.py compile examples/demo.simple
 python3 simple.py run examples/demo.sbc

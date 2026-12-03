@@ -1,6 +1,6 @@
 """
-SIMPLE v1.0 — a tiny, from-scratch interpreter.
-Supports functions, return values, conditions, while/for-each loops, list operations, and basic types.
+SIMPLE v1.1 — interpreter and stack-based bytecode virtual machine.
+Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
 from dataclasses import dataclass, fields, is_dataclass
@@ -1039,7 +1039,7 @@ class Interpreter:
 
 # SIMPLE portable bytecode compiler.
 BYTECODE_FORMAT = "SIMPLE_BYTECODE"
-BYTECODE_VERSION = 1
+BYTECODE_VERSION = 2
 
 
 def encode_node(value):
@@ -1092,20 +1092,112 @@ AST_NODE_TYPES = {
 
 
 class Compiler:
-    """Compile SIMPLE source into portable JSON-based SIMPLE bytecode."""
+    """Compile SIMPLE into stack bytecode, retaining AST fallback for advanced nodes."""
+
+    def __init__(self):
+        self.instructions = []
+
+    def emit(self, opcode, operand=None):
+        item = {"opcode": opcode}
+        if operand is not None:
+            item["operand"] = operand
+        self.instructions.append(item)
+        return len(self.instructions) - 1
+
+    def patch(self, position, target):
+        self.instructions[position]["operand"] = target
+
+    def compile_expression(self, node):
+        if isinstance(node, Number):
+            self.emit("PUSH_CONST", node.value)
+        elif isinstance(node, String):
+            self.emit("PUSH_CONST", node.value)
+        elif isinstance(node, Boolean):
+            self.emit("PUSH_CONST", node.value)
+        elif isinstance(node, Variable):
+            self.emit("LOAD", node.name)
+        elif isinstance(node, Unary):
+            self.compile_expression(node.right)
+            self.emit("UNARY", node.op)
+        elif isinstance(node, Binary):
+            if node.op in ("and", "or"):
+                # Keep logical short-circuit semantics exactly as in the interpreter.
+                self.emit("EVAL_AST", encode_node(node))
+            else:
+                self.compile_expression(node.left)
+                self.compile_expression(node.right)
+                self.emit("BINARY", node.op)
+        elif isinstance(node, ListLiteral):
+            for item in node.items:
+                self.compile_expression(item)
+            self.emit("MAKE_LIST", len(node.items))
+        elif isinstance(node, DictionaryLiteral):
+            for key, value in node.pairs:
+                self.compile_expression(key)
+                self.compile_expression(value)
+            self.emit("MAKE_DICT", len(node.pairs))
+        elif isinstance(node, Index):
+            self.compile_expression(node.target)
+            self.compile_expression(node.key)
+            self.emit("INDEX")
+        elif isinstance(node, Length):
+            self.compile_expression(node.value)
+            self.emit("LENGTH")
+        else:
+            self.emit("EVAL_AST", encode_node(node))
+
+    def compile_statement(self, node):
+        if isinstance(node, Show):
+            self.compile_expression(node.value)
+            self.emit("PRINT")
+        elif isinstance(node, SetVariable):
+            self.compile_expression(node.value)
+            self.emit("STORE", node.name)
+        elif isinstance(node, CreateVariable):
+            self.compile_expression(node.value)
+            self.emit("DECLARE", {"name": node.name, "type": node.declared_type})
+        elif isinstance(node, ChangeVariable):
+            self.emit("LOAD", node.name)
+            self.compile_expression(node.value)
+            self.emit("BINARY", node.op)
+            self.emit("STORE", node.name)
+        elif isinstance(node, If):
+            self.compile_expression(node.condition)
+            false_jump = self.emit("JUMP_IF_FALSE", -1)
+            self.compile_block(node.body)
+            if node.else_body:
+                end_jump = self.emit("JUMP", -1)
+                self.patch(false_jump, len(self.instructions))
+                self.compile_block(node.else_body)
+                self.patch(end_jump, len(self.instructions))
+            else:
+                self.patch(false_jump, len(self.instructions))
+        elif isinstance(node, While):
+            loop_start = len(self.instructions)
+            self.compile_expression(node.condition)
+            exit_jump = self.emit("JUMP_IF_FALSE", -1)
+            self.compile_block(node.body)
+            self.emit("JUMP", loop_start)
+            self.patch(exit_jump, len(self.instructions))
+        else:
+            # Preserve complete v1.0 behavior while VM support grows.
+            self.emit("EXECUTE_AST", encode_node(node))
+
+    def compile_block(self, statements):
+        for statement in statements:
+            self.compile_statement(statement)
 
     def compile_source(self, source, source_name="<memory>"):
-        tokens = Lexer().tokenize(source)
-        tree = Parser(tokens).parse()
-        instructions = [
-            {"opcode": "EXECUTE_AST", "operand": encode_node(statement)}
-            for statement in tree
-        ]
+        tree = Parser(Lexer().tokenize(source)).parse()
+        self.instructions = []
+        self.compile_block(tree)
+        self.emit("HALT")
         return {
             "format": BYTECODE_FORMAT,
-            "version": BYTECODE_VERSION,
+            "version": 2,
+            "vm": "SIMPLE_STACK_VM",
             "source_name": Path(source_name).name if source_name != "<memory>" else source_name,
-            "instructions": instructions
+            "instructions": self.instructions,
         }
 
     def compile_file(self, source_path, output_path=None):
@@ -1115,14 +1207,9 @@ class Compiler:
         if output_path is None:
             output_path = source_path.with_suffix(".sbc")
         output_path = Path(output_path).resolve()
-
-        source = source_path.read_text(encoding="utf-8")
-        program = self.compile_source(source, str(source_path))
+        program = self.compile_source(source_path.read_text(encoding="utf-8"), str(source_path))
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            json.dumps(program, ensure_ascii=False, indent=2),
-            encoding="utf-8"
-        )
+        output_path.write_text(json.dumps(program, ensure_ascii=False, indent=2), encoding="utf-8")
         return output_path
 
 
@@ -1132,25 +1219,138 @@ def load_bytecode(bytecode_path):
         program = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise SimpleError(f"Could not load bytecode {str(path)!r}: {error}")
-
     if not isinstance(program, dict) or program.get("format") != BYTECODE_FORMAT:
         raise SimpleError("This file is not a valid SIMPLE bytecode program.")
-    if program.get("version") != BYTECODE_VERSION:
-        raise SimpleError(
-            f"Unsupported SIMPLE bytecode version: {program.get('version')!r}."
-        )
+    if program.get("version") != 2 or program.get("vm") != "SIMPLE_STACK_VM":
+        raise SimpleError("Unsupported bytecode. Recompile the source with this SIMPLE version.")
     instructions = program.get("instructions")
     if not isinstance(instructions, list):
         raise SimpleError("Invalid bytecode: missing instruction list.")
+    return instructions
 
-    statements = []
-    for index, instruction in enumerate(instructions, 1):
-        if not isinstance(instruction, dict) or instruction.get("opcode") != "EXECUTE_AST":
-            raise SimpleError(f"Invalid bytecode instruction at position {index}.")
-        if "operand" not in instruction:
-            raise SimpleError(f"Invalid bytecode instruction at position {index}: missing operand.")
-        statements.append(decode_node(instruction["operand"]))
-    return statements
+
+class StackVirtualMachine:
+    """Small stack machine; advanced v1.0 statements use the shared interpreter fallback."""
+
+    def __init__(self, current_file=None):
+        self.stack = []
+        self.interpreter = Interpreter(current_file=current_file)
+        self.instructions = []
+        self.ip = 0
+        self.steps = 0
+        self.max_steps = 1_000_000
+
+    def pop(self):
+        if not self.stack:
+            raise SimpleError("Virtual machine stack underflow.")
+        return self.stack.pop()
+
+    def run(self, instructions):
+        self.instructions = instructions
+        while self.ip < len(self.instructions):
+            self.steps += 1
+            if self.steps > self.max_steps:
+                raise SimpleError("Virtual machine instruction limit reached.")
+            instruction = self.instructions[self.ip]
+            self.ip += 1
+            if not isinstance(instruction, dict):
+                raise SimpleError("Invalid bytecode instruction.")
+            op = instruction.get("opcode")
+            arg = instruction.get("operand")
+
+            if op == "HALT":
+                break
+            elif op == "PUSH_CONST":
+                self.stack.append(arg)
+            elif op == "LOAD":
+                if arg not in self.interpreter.variables:
+                    raise SimpleError(f"Unknown variable: {arg}")
+                self.stack.append(self.interpreter.variables[arg])
+            elif op == "STORE":
+                value = self.pop()
+                self.interpreter.check_declared_type(arg, value)
+                self.interpreter.variables[arg] = value
+            elif op == "DECLARE":
+                value = self.pop()
+                name, declared_type = arg["name"], arg["type"]
+                if name in self.interpreter.variables:
+                    raise SimpleError(f"Variable already exists: {name}")
+                if not self.interpreter.type_matches(value, declared_type):
+                    raise SimpleError(f"Type error: cannot create {declared_type} {name!r}.")
+                self.interpreter.variables[name] = value
+                self.interpreter.variable_types[name] = declared_type
+            elif op == "UNARY":
+                value = self.pop()
+                self.stack.append(not value if arg == "not" else -value)
+            elif op == "BINARY":
+                right, left = self.pop(), self.pop()
+                operations = {
+                    "+": lambda: left + right, "-": lambda: left - right,
+                    "*": lambda: left * right, "/": lambda: left / right,
+                    "%": lambda: left % right, "==": lambda: left == right,
+                    "!=": lambda: left != right, "<": lambda: left < right,
+                    ">": lambda: left > right, "<=": lambda: left <= right,
+                    ">=": lambda: left >= right, "and": lambda: bool(left and right),
+                    "or": lambda: bool(left or right),
+                }
+                if arg not in operations:
+                    raise SimpleError(f"Unknown bytecode operation: {arg}")
+                try:
+                    self.stack.append(operations[arg]())
+                except ZeroDivisionError:
+                    raise SimpleError("Cannot divide by zero.")
+                except (TypeError, KeyError) as error:
+                    raise SimpleError(f"Invalid operation: {left!r} {arg} {right!r}") from error
+            elif op == "MAKE_LIST":
+                count = int(arg)
+                values = self.stack[-count:] if count else []
+                if count:
+                    del self.stack[-count:]
+                self.stack.append(list(values))
+            elif op == "MAKE_DICT":
+                count = int(arg)
+                values = self.stack[-count * 2:] if count else []
+                if count:
+                    del self.stack[-count * 2:]
+                result = {}
+                try:
+                    for index in range(0, len(values), 2):
+                        result[values[index]] = values[index + 1]
+                except TypeError:
+                    raise SimpleError("Dictionary keys must be hashable values.")
+                self.stack.append(result)
+            elif op == "INDEX":
+                key, target = self.pop(), self.pop()
+                try:
+                    self.stack.append(target[key])
+                except (KeyError, IndexError, TypeError):
+                    raise SimpleError(f"Cannot find key or index {key!r}.")
+            elif op == "LENGTH":
+                value = self.pop()
+                if not isinstance(value, (list, dict, str)):
+                    raise SimpleError("length expects a list, dictionary, or text value.")
+                self.stack.append(len(value))
+            elif op == "PRINT":
+                print(self.pop())
+            elif op == "JUMP":
+                self.ip = int(arg)
+            elif op == "JUMP_IF_FALSE":
+                if not self.pop():
+                    self.ip = int(arg)
+            elif op == "EVAL_AST":
+                self.stack.append(self.interpreter.evaluate(decode_node(arg)))
+            elif op == "EXECUTE_AST":
+                self.interpreter.execute(decode_node(arg))
+            else:
+                raise SimpleError(f"Unknown bytecode opcode: {op!r}")
+        if self.stack:
+            raise SimpleError("Virtual machine finished with an unexpected non-empty stack.")
+        return self.interpreter
+
+
+def run_bytecode(filename):
+    instructions = load_bytecode(filename)
+    StackVirtualMachine(current_file=filename).run(instructions)
 
 
 def run(source, filename=None):
@@ -1160,8 +1360,8 @@ def run(source, filename=None):
 
 
 def run_bytecode(filename):
-    statements = load_bytecode(filename)
-    Interpreter(current_file=filename).execute_block(statements)
+    instructions = load_bytecode(filename)
+    StackVirtualMachine(current_file=filename).run(instructions)
 
 
 def main():
@@ -1183,7 +1383,7 @@ def main():
                 args[1], args[2] if len(args) == 3 else None
             )
             print(f"Compiled successfully: {output}")
-            print(f"Bytecode version: {BYTECODE_VERSION}")
+            print("Bytecode version: 2 (SIMPLE_STACK_VM)")
         elif args[0] == "run":
             if len(args) != 2:
                 print("Usage: python simple.py run <program.sbc>")

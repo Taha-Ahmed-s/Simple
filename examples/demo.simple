@@ -1,19 +1,46 @@
-# SIMPLE v1.0 compiler demo
+show "=== SIMPLE v1.1 Stack VM Demo ==="
 
-show "Compiled SIMPLE program is running!"
+# Arithmetic and variables compile to stack instructions.
+set x to 10
+set y to 20
+show "Addition:"
+show x + y
+
+# Conditional jumps are handled by the virtual machine.
+if x < y:
+    show "The condition is true."
+else:
+    show "The condition is false."
+end if
+
+# While loops use conditional and unconditional jumps.
+set count to 0
+show "While loop:"
+while count < 3:
+    show count
+    increase count by 1
+end while
+
+# Lists and dictionaries are supported by stack operations.
+set numbers to [10, 20, 30]
+show "List length:"
+show length of numbers
 
 create dictionary student = {"name": "Ali", "score": 95}
 set student["score"] to 99
+show "Student:"
 show student["name"]
 show student["score"]
 
+# Function definitions/calls currently use the compatibility interpreter path.
 define function double(number):
     return number * 2
 end function
-
+show "Function result:"
 show call double(21)
 
-set numbers to [1, 2, 3]
+# Advanced v1.0 statements remain supported through the compatibility path.
+show "For-each loop:"
 for each number in numbers:
     show number
 end for
@@ -21,8 +48,11 @@ end for
 try:
     show missing_value
 except problem:
-    show "Handled error:"
+    show "Caught error:"
     show problem
 end try
 
-show "Compilation and execution completed."
+# Logical expressions preserve short-circuit behavior.
+show false and missing_variable
+
+show "SIMPLE v1.1 demo completed."
