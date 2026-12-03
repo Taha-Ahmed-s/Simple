@@ -1,6 +1,6 @@
 """
-SIMPLE v0.5 — a tiny, from-scratch interpreter.
-Supports functions, parameters, return values, explicit block endings, and else.
+SIMPLE v0.7 — a tiny, from-scratch interpreter.
+Supports functions, return values, explicit block endings, conditions, and basic type declarations.
 """
 
 from dataclasses import dataclass
@@ -145,6 +145,8 @@ class Binary: left: object; op: str; right: object
 @dataclass
 class SetVariable: name: str; value: object
 @dataclass
+class CreateVariable: name: str; declared_type: str; value: object
+@dataclass
 class ChangeVariable: name: str; op: str; value: object
 @dataclass
 class Show: value: object
@@ -215,6 +217,8 @@ class Parser:
             word = str(token.value).lower()
             if word in ("set", "let"):
                 return self.variable_statement()
+            if word == "create":
+                return self.create_variable_statement()
             if word == "increase":
                 return self.change_statement("increase")
             if word == "decrease":
@@ -253,6 +257,21 @@ class Parser:
             self.expect("=", "expected '=' after the variable name")
         value = self.expression()
         return SetVariable(name, value)
+
+    def create_variable_statement(self):
+        self.advance()  # create
+        type_token = self.expect("WORD", "expected a type after 'create'")
+        declared_type = type_token.value.lower()
+        allowed = {"number", "text", "boolean", "list"}
+        if declared_type not in allowed:
+            raise SimpleError(
+                f"Line {type_token.line}: unknown type {declared_type!r}. "
+                f"Choose number, text, boolean, or list."
+            )
+        name = self.expect("WORD", "expected a variable name").value
+        self.expect("=", "expected '=' after the variable name")
+        value = self.expression()
+        return CreateVariable(name, declared_type, value)
 
     def change_statement(self, direction):
         self.advance()
@@ -517,9 +536,36 @@ class Parser:
 class Interpreter:
     def __init__(self, max_loop_iterations=100_000):
         self.variables = {}
+        self.variable_types = {}
         self.functions = {}
         self.function_depth = 0
         self.max_loop_iterations = max_loop_iterations
+
+    @staticmethod
+    def type_matches(value, declared_type):
+        if declared_type == "number":
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
+        if declared_type == "text":
+            return isinstance(value, str)
+        if declared_type == "boolean":
+            return isinstance(value, bool)
+        if declared_type == "list":
+            return isinstance(value, list)
+        return False
+
+    def check_declared_type(self, name, value):
+        declared_type = self.variable_types.get(name)
+        if declared_type and not self.type_matches(value, declared_type):
+            actual = (
+                "boolean" if isinstance(value, bool) else
+                "number" if isinstance(value, (int, float)) else
+                "text" if isinstance(value, str) else
+                "list" if isinstance(value, list) else type(value).__name__
+            )
+            raise SimpleError(
+                f"Type error: variable {name!r} is {declared_type}, "
+                f"but received {actual}."
+            )
 
     def evaluate(self, node):
         if isinstance(node, CallFunction): return self.invoke_function(node)
@@ -568,7 +614,9 @@ class Interpreter:
             )
         values = [self.evaluate(argument) for argument in call.arguments]
         previous_variables = self.variables
+        previous_types = self.variable_types
         self.variables = dict(previous_variables)
+        self.variable_types = dict(previous_types)
         try:
             for parameter, value in zip(definition.parameters, values):
                 self.variables[parameter] = value
@@ -582,6 +630,7 @@ class Interpreter:
             return None
         finally:
             self.variables = previous_variables
+            self.variable_types = previous_types
 
     def execute_block(self, statements):
         for statement in statements:
@@ -598,18 +647,42 @@ class Interpreter:
             if self.function_depth == 0:
                 raise SimpleError("'return' can only be used inside a function.")
             raise ReturnSignal(self.evaluate(statement.value) if statement.value is not None else None)
+        elif isinstance(statement, CreateVariable):
+            if statement.name in self.variables:
+                raise SimpleError(f"Variable already exists: {statement.name}")
+            value = self.evaluate(statement.value)
+            if not self.type_matches(value, statement.declared_type):
+                actual = (
+                    "boolean" if isinstance(value, bool) else
+                    "number" if isinstance(value, (int, float)) else
+                    "text" if isinstance(value, str) else
+                    "list" if isinstance(value, list) else type(value).__name__
+                )
+                raise SimpleError(
+                    f"Type error: cannot create {statement.declared_type} "
+                    f"{statement.name!r} with a {actual} value."
+                )
+            self.variables[statement.name] = value
+            self.variable_types[statement.name] = statement.declared_type
         elif isinstance(statement, SetVariable):
-            self.variables[statement.name] = self.evaluate(statement.value)
+            value = self.evaluate(statement.value)
+            self.check_declared_type(statement.name, value)
+            self.variables[statement.name] = value
         elif isinstance(statement, ChangeVariable):
             if statement.name not in self.variables:
                 raise SimpleError(f"Unknown variable: {statement.name}")
             amount = self.evaluate(statement.value)
-            if statement.op == "+": self.variables[statement.name] += amount
-            elif statement.op == "-": self.variables[statement.name] -= amount
-            elif statement.op == "*": self.variables[statement.name] *= amount
+            current = self.variables[statement.name]
+            if statement.op == "+": updated = current + amount
+            elif statement.op == "-": updated = current - amount
+            elif statement.op == "*": updated = current * amount
             elif statement.op == "/":
                 if amount == 0: raise SimpleError("Cannot divide by zero.")
-                self.variables[statement.name] /= amount
+                updated = current / amount
+            else:
+                raise SimpleError(f"Unknown assignment operator: {statement.op}")
+            self.check_declared_type(statement.name, updated)
+            self.variables[statement.name] = updated
         elif isinstance(statement, Show):
             print(self.evaluate(statement.value))
         elif isinstance(statement, If):

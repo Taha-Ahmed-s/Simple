@@ -1,0 +1,12 @@
+create number age = 20
+create text name = "Ali"
+create boolean is_student = true
+create list scores = [90, 85, 95]
+
+show age
+show name
+show is_student
+show scores
+
+create number age = 20
+set age to "twenty"
