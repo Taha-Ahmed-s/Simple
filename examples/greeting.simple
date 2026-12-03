@@ -1,0 +1,5 @@
+# Imported by demo.simple
+
+define function greet(name):
+    return "Hello, " + name + "!"
+end function

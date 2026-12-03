@@ -1,0 +1,47 @@
+# SIMPLE v0.9 demo
+# Dictionaries, built-in functions, files, modules, and error handling
+
+show "=== SIMPLE v0.9 ==="
+
+# 1. Dictionaries
+create dictionary student = {"name": "Ali", "score": 95}
+show "Student name:"
+show student["name"]
+
+set student["score"] to 98
+show "Updated score:"
+show student["score"]
+
+show "Dictionary keys:"
+show keys(student)
+
+# 2. Built-in functions
+show "Value type:"
+show type_of(student)
+
+show "Does the student record contain name?"
+show contains(student, "name")
+
+show "Convert text to a number:"
+show to_number("42")
+
+# 3. Modules
+import greetings
+show call greet("SIMPLE")
+
+# 4. File handling
+write "SIMPLE v0.9 can write files." to file "sample_data.txt"
+append " It can append text too." to file "sample_data.txt"
+read file "sample_data.txt" into saved_text
+show "File contents:"
+show saved_text
+
+# 5. Error handling
+try:
+    show unknown_variable
+except problem:
+    show "An error was caught safely:"
+    show problem
+end try
+
+show "The program continued after handling the error."

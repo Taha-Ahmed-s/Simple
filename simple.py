@@ -1,10 +1,11 @@
 """
-SIMPLE v0.8 — a tiny, from-scratch interpreter.
+SIMPLE v0.9 — a tiny, from-scratch interpreter.
 Supports functions, return values, conditions, while/for-each loops, list operations, and basic types.
 """
 
 from dataclasses import dataclass
 import sys
+from pathlib import Path
 
 
 @dataclass
@@ -21,7 +22,7 @@ class SimpleError(Exception):
 
 class Lexer:
     TWO_CHAR = {"==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "++", "--"}
-    SINGLE = set("+-*/%=()[]:,<>")
+    SINGLE = set("+-*/%=()[]{}:,<>")
 
     def tokenize(self, source):
         tokens = []
@@ -163,6 +164,22 @@ class ListOperation: operation: str; value: object; name: str
 @dataclass
 class Length: value: object
 @dataclass
+class DictionaryLiteral: pairs: list
+@dataclass
+class Index: target: object; key: object
+@dataclass
+class SetIndex: name: str; key: object; value: object
+@dataclass
+class BuiltinCall: name: str; arguments: list
+@dataclass
+class ReadFile: path: object; name: str
+@dataclass
+class WriteFile: content: object; path: object; append: bool = False
+@dataclass
+class ImportModule: name: str
+@dataclass
+class TryExcept: body: list; handler: list; error_name: str = None
+@dataclass
 class FunctionDefinition: name: str; parameters: list; body: list
 @dataclass
 class CallFunction: name: str; arguments: list
@@ -251,6 +268,16 @@ class Parser:
                 return self.function_call()
             if word == "return":
                 return self.return_statement()
+            if word == "import":
+                return self.import_statement()
+            if word == "read":
+                return self.read_file_statement()
+            if word == "write":
+                return self.write_file_statement(False)
+            if word == "append":
+                return self.write_file_statement(True)
+            if word == "try":
+                return self.try_statement()
             if word in ("true", "false"):
                 raise SimpleError(f"Line {token.line}: expected a statement, not {word}.")
             # compact assignment/increment, e.g. score++, score += 2
@@ -263,26 +290,28 @@ class Parser:
     def variable_statement(self):
         style = self.advance().value.lower()
         name = self.expect("WORD", "expected a variable name").value
+        key = None
+        if self.match("["):
+            key = self.expression()
+            self.expect("]", "expected ']' after dictionary key")
         if style == "set":
             self.expect("WORD", "expected 'to' after the variable name")
-            # Require exact keyword 'to'
-            # The previous expect checks token type; validate its value.
             if self.tokens[self.pos - 1].value.lower() != "to":
                 raise SimpleError(f"Line {self.current().line}: expected 'to'.")
         else:
             self.expect("=", "expected '=' after the variable name")
         value = self.expression()
-        return SetVariable(name, value)
+        return SetIndex(name, key, value) if key is not None else SetVariable(name, value)
 
     def create_variable_statement(self):
         self.advance()  # create
         type_token = self.expect("WORD", "expected a type after 'create'")
         declared_type = type_token.value.lower()
-        allowed = {"number", "text", "boolean", "list"}
+        allowed = {"number", "text", "boolean", "list", "dictionary"}
         if declared_type not in allowed:
             raise SimpleError(
                 f"Line {type_token.line}: unknown type {declared_type!r}. "
-                f"Choose number, text, boolean, or list."
+                f"Choose number, text, boolean, list, or dictionary."
             )
         name = self.expect("WORD", "expected a variable name").value
         self.expect("=", "expected '=' after the variable name")
@@ -399,6 +428,53 @@ class Parser:
         name = self.expect("WORD", "expected a list variable name").value
         return ListOperation(operation, value, name)
 
+    def import_statement(self):
+        self.advance()
+        token = self.advance()
+        if token.kind not in ("WORD", "STRING"):
+            raise SimpleError(f"Line {token.line}: expected a module name or file path after 'import'.")
+        return ImportModule(str(token.value))
+
+    def read_file_statement(self):
+        self.advance()  # read
+        keyword = self.expect("WORD", "expected 'file' after 'read'")
+        if keyword.value.lower() != "file":
+            raise SimpleError(f"Line {keyword.line}: expected 'file' after 'read'.")
+        path = self.expression()
+        into = self.expect("WORD", "expected 'into' after file path")
+        if into.value.lower() != "into":
+            raise SimpleError(f"Line {into.line}: expected 'into' after file path.")
+        name = self.expect("WORD", "expected a variable name after 'into'").value
+        return ReadFile(path, name)
+
+    def write_file_statement(self, append):
+        self.advance()  # write / append
+        content = self.expression()
+        relation = self.expect("WORD", "expected 'to' before 'file'")
+        if relation.value.lower() != "to":
+            raise SimpleError(f"Line {relation.line}: expected 'to'.")
+        file_word = self.expect("WORD", "expected 'file' after 'to'")
+        if file_word.value.lower() != "file":
+            raise SimpleError(f"Line {file_word.line}: expected 'file'.")
+        path = self.expression()
+        return WriteFile(content, path, append)
+
+    def try_statement(self):
+        self.advance()  # try
+        self.expect(":", "expected ':' after try")
+        body = self.block()
+        self.skip_newlines()
+        except_word = self.expect("WORD", "expected 'except' after try block")
+        if except_word.value.lower() != "except":
+            raise SimpleError(f"Line {except_word.line}: expected 'except'.")
+        error_name = None
+        if self.current().kind == "WORD" and self.current().value.lower() != "end":
+            error_name = self.advance().value
+        self.expect(":", "expected ':' after except")
+        handler = self.block()
+        self.expect_end_marker("try")
+        return TryExcept(body, handler, error_name)
+
     def block(self):
         self.expect("NEWLINE", "expected a new line after ':'")
         self.skip_newlines()
@@ -477,6 +553,12 @@ class Parser:
     def expression(self, min_prec=0):
         left = self.prefix()
         while True:
+            if self.check("["):
+                self.advance()
+                key = self.expression()
+                self.expect("]", "expected ']' after index")
+                left = Index(left, key)
+                continue
             op, consumed = self.peek_operator()
             if op is None or self.PRECEDENCE.get(op, -1) < min_prec:
                 break
@@ -571,6 +653,18 @@ class Parser:
                     items.append(self.expression())
             self.expect("]", "expected ']' after list")
             return ListLiteral(items)
+        if token.kind == "{":
+            pairs = []
+            if not self.check("}"):
+                while True:
+                    key = self.expression()
+                    self.expect(":", "expected ':' between dictionary key and value")
+                    value = self.expression()
+                    pairs.append((key, value))
+                    if not self.match(","):
+                        break
+            self.expect("}", "expected '}' after dictionary")
+            return DictionaryLiteral(pairs)
         if token.kind == "WORD":
             word = token.value.lower()
             if word == "call":
@@ -578,6 +672,16 @@ class Parser:
             if word == "true": return Boolean(True)
             if word == "false": return Boolean(False)
             if word == "not": return Unary("not", self.expression(6))
+            if word in ("type_of", "to_text", "to_number", "contains", "keys", "values"):
+                if not self.match("("):
+                    raise SimpleError(f"Line {token.line}: expected '(' after {word}.")
+                arguments = []
+                if not self.check(")"):
+                    arguments.append(self.expression())
+                    while self.match(","):
+                        arguments.append(self.expression())
+                self.expect(")", f"expected ')' after {word} arguments")
+                return BuiltinCall(word, arguments)
             if word == "length":
                 if self.match("("):
                     value = self.expression()
@@ -595,12 +699,20 @@ class Parser:
 
 
 class Interpreter:
-    def __init__(self, max_loop_iterations=100_000):
+    def __init__(self, max_loop_iterations=100_000, current_file=None):
         self.variables = {}
         self.variable_types = {}
         self.functions = {}
         self.function_depth = 0
         self.max_loop_iterations = max_loop_iterations
+        self.current_file = Path(current_file).resolve() if current_file else None
+        self.imported_modules = set()
+
+    def resolve_path(self, value):
+        path = Path(str(value))
+        if not path.is_absolute() and self.current_file:
+            path = self.current_file.parent / path
+        return path.resolve()
 
     @staticmethod
     def type_matches(value, declared_type):
@@ -612,6 +724,8 @@ class Interpreter:
             return isinstance(value, bool)
         if declared_type == "list":
             return isinstance(value, list)
+        if declared_type == "dictionary":
+            return isinstance(value, dict)
         return False
 
     def check_declared_type(self, name, value):
@@ -621,7 +735,8 @@ class Interpreter:
                 "boolean" if isinstance(value, bool) else
                 "number" if isinstance(value, (int, float)) else
                 "text" if isinstance(value, str) else
-                "list" if isinstance(value, list) else type(value).__name__
+                "list" if isinstance(value, list) else
+                "dictionary" if isinstance(value, dict) else type(value).__name__
             )
             raise SimpleError(
                 f"Type error: variable {name!r} is {declared_type}, "
@@ -639,10 +754,56 @@ class Interpreter:
             return self.variables[node.name]
         if isinstance(node, ListLiteral):
             return [self.evaluate(x) for x in node.items]
+        if isinstance(node, DictionaryLiteral):
+            result = {}
+            for key_node, value_node in node.pairs:
+                key = self.evaluate(key_node)
+                try:
+                    result[key] = self.evaluate(value_node)
+                except TypeError:
+                    raise SimpleError("Dictionary keys must be hashable values.")
+            return result
+        if isinstance(node, Index):
+            target = self.evaluate(node.target)
+            key = self.evaluate(node.key)
+            try:
+                return target[key]
+            except (KeyError, IndexError, TypeError):
+                raise SimpleError(f"Cannot find key or index {key!r}.")
+        if isinstance(node, BuiltinCall):
+            args = [self.evaluate(x) for x in node.arguments]
+            name = node.name
+            expected = {"type_of": 1, "to_text": 1, "to_number": 1,
+                        "contains": 2, "keys": 1, "values": 1}[name]
+            if len(args) != expected:
+                raise SimpleError(f"{name} expects {expected} argument(s), but received {len(args)}.")
+            value = args[0]
+            if name == "type_of":
+                if isinstance(value, bool): return "boolean"
+                if isinstance(value, (int, float)): return "number"
+                if isinstance(value, str): return "text"
+                if isinstance(value, list): return "list"
+                if isinstance(value, dict): return "dictionary"
+                return "unknown"
+            if name == "to_text": return str(value)
+            if name == "to_number":
+                try:
+                    return float(value) if isinstance(value, str) and "." in value else int(value)
+                except (ValueError, TypeError):
+                    raise SimpleError(f"Cannot convert {value!r} to a number.")
+            if name == "contains":
+                try: return args[1] in value
+                except TypeError: raise SimpleError("contains expects a list, dictionary, or text as its first argument.")
+            if name == "keys":
+                if not isinstance(value, dict): raise SimpleError("keys expects a dictionary.")
+                return list(value.keys())
+            if name == "values":
+                if not isinstance(value, dict): raise SimpleError("values expects a dictionary.")
+                return list(value.values())
         if isinstance(node, Length):
             value = self.evaluate(node.value)
-            if not isinstance(value, (list, str)):
-                raise SimpleError("length expects a list or text value.")
+            if not isinstance(value, (list, str, dict)):
+                raise SimpleError("length expects a list, dictionary, or text value.")
             return len(value)
         if isinstance(node, Unary):
             value = self.evaluate(node.right)
@@ -703,7 +864,57 @@ class Interpreter:
             self.execute(statement)
 
     def execute(self, statement):
-        if isinstance(statement, FunctionDefinition):
+        if isinstance(statement, ImportModule):
+            requested = statement.name
+            module_path = Path(requested)
+            if module_path.suffix == "":
+                module_path = module_path.with_suffix(".simple")
+            resolved = self.resolve_path(module_path)
+            if resolved in self.imported_modules:
+                return
+            if not resolved.is_file():
+                raise SimpleError(f"Module not found: {resolved.name}")
+            self.imported_modules.add(resolved)
+            previous_file = self.current_file
+            self.current_file = resolved
+            try:
+                module_source = resolved.read_text(encoding="utf-8")
+                module_tree = Parser(Lexer().tokenize(module_source)).parse()
+                self.execute_block(module_tree)
+            except Exception:
+                self.imported_modules.discard(resolved)
+                raise
+            finally:
+                self.current_file = previous_file
+        elif isinstance(statement, ReadFile):
+            path_value = self.evaluate(statement.path)
+            path = self.resolve_path(path_value)
+            try:
+                self.variables[statement.name] = path.read_text(encoding="utf-8")
+                self.variable_types.pop(statement.name, None)
+            except OSError as error:
+                raise SimpleError(f"Could not read file {str(path)!r}: {error}")
+        elif isinstance(statement, WriteFile):
+            content = self.evaluate(statement.content)
+            path_value = self.evaluate(statement.path)
+            path = self.resolve_path(path_value)
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                mode = "a" if statement.append else "w"
+                with path.open(mode, encoding="utf-8") as file:
+                    file.write(str(content))
+            except OSError as error:
+                raise SimpleError(f"Could not write file {str(path)!r}: {error}")
+        elif isinstance(statement, TryExcept):
+            try:
+                self.execute_block(statement.body)
+            except (SimpleError, OSError, ZeroDivisionError, ValueError, TypeError) as error:
+                if statement.error_name:
+                    self.variables[statement.error_name] = str(error)
+                self.execute_block(statement.handler)
+                if statement.error_name:
+                    self.variables.pop(statement.error_name, None)
+        elif isinstance(statement, FunctionDefinition):
             if statement.name in self.functions:
                 raise SimpleError(f"Function already defined: {statement.name}")
             self.functions[statement.name] = statement
@@ -722,7 +933,8 @@ class Interpreter:
                     "boolean" if isinstance(value, bool) else
                     "number" if isinstance(value, (int, float)) else
                     "text" if isinstance(value, str) else
-                    "list" if isinstance(value, list) else type(value).__name__
+                    "list" if isinstance(value, list) else
+                "dictionary" if isinstance(value, dict) else type(value).__name__
                 )
                 raise SimpleError(
                     f"Type error: cannot create {statement.declared_type} "
@@ -734,6 +946,18 @@ class Interpreter:
             value = self.evaluate(statement.value)
             self.check_declared_type(statement.name, value)
             self.variables[statement.name] = value
+        elif isinstance(statement, SetIndex):
+            if statement.name not in self.variables:
+                raise SimpleError(f"Unknown variable: {statement.name}")
+            target = self.variables[statement.name]
+            if not isinstance(target, dict):
+                raise SimpleError(f"Variable {statement.name!r} is not a dictionary.")
+            key = self.evaluate(statement.key)
+            value = self.evaluate(statement.value)
+            try:
+                target[key] = value
+            except TypeError:
+                raise SimpleError("Dictionary keys must be hashable values.")
         elif isinstance(statement, ChangeVariable):
             if statement.name not in self.variables:
                 raise SimpleError(f"Unknown variable: {statement.name}")
@@ -811,10 +1035,10 @@ class Interpreter:
                 count += 1
 
 
-def run(source):
+def run(source, filename=None):
     tokens = Lexer().tokenize(source)
     tree = Parser(tokens).parse()
-    Interpreter().execute_block(tree)
+    Interpreter(current_file=filename).execute_block(tree)
 
 
 def main():
@@ -824,7 +1048,7 @@ def main():
     filename = sys.argv[1]
     try:
         with open(filename, "r", encoding="utf-8") as file:
-            run(file.read())
+            run(file.read(), filename=filename)
     except (OSError, SimpleError) as error:
         print(f"SIMPLE error: {error}", file=sys.stderr)
         raise SystemExit(1)
