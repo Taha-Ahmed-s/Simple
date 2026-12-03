@@ -279,22 +279,39 @@ class Parser:
             raise SimpleError(f"Line {token.line}: expected 'end {block_name}'.")
         name = self.expect("WORD", f"expected '{block_name}' after 'end'")
         if name.value.lower() != block_name:
-            raise SimpleError(f"Line {name.line}: expected 'end {block_name}'.")
+            raise SimpleError(
+                f"Line {name.line}: this block ends with 'end {name.value}', "
+                f"but it was opened as '{block_name}'. Expected 'end {block_name}'."
+            )
 
-    def if_statement(self):
-        self.advance()
+    def parse_if_condition_and_body(self):
+        # The IF keyword has already been consumed.
         self.match("(")  # optional compact-style parentheses
         condition = self.expression()
         if self.tokens[self.pos - 1].kind != ")":
-            self.match(")")  # optional closing parenthesis, if present
+            self.match(")")  # optional closing parenthesis
         self.expect(":", "expected ':' after if condition")
-        body = self.block()
-        else_body = []
+        return condition, self.block()
+
+    def parse_else_if_chain(self):
+        """Parse an else-if branch; the whole chain has one 'end if'."""
         self.skip_newlines()
-        if self.current().kind == "WORD" and self.current().value.lower() == "else":
-            self.advance()
-            self.expect(":", "expected ':' after else")
-            else_body = self.block()
+        if self.current().kind != "WORD" or self.current().value.lower() != "else":
+            return []
+        self.advance()  # else
+
+        if self.current().kind == "WORD" and self.current().value.lower() == "if":
+            self.advance()  # if
+            condition, body = self.parse_if_condition_and_body()
+            return [If(condition, body, self.parse_else_if_chain())]
+
+        self.expect(":", "expected ':' after else")
+        return self.block()
+
+    def if_statement(self):
+        self.advance()  # if
+        condition, body = self.parse_if_condition_and_body()
+        else_body = self.parse_else_if_chain()
         self.expect_end_marker("if")
         return If(condition, body, else_body)
 
