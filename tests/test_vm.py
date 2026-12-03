@@ -79,26 +79,113 @@ class StackVMTests(unittest.TestCase):
     def test_function_argument_count_error(self):
         source = "define function one(x):\n    return x\nend function\nshow call one()\n"
         with self.assertRaisesRegex(simple.SimpleError, "expects 1 argument"):
-            with tempfile.TemporaryDirectory() as folder:
-                path = Path(folder) / "bad.simple"
-                bytecode = Path(folder) / "bad.sbc"
-                path.write_text(source, encoding="utf-8")
-                simple.Compiler().compile_file(path, bytecode)
-                simple.run_bytecode(bytecode)
-
-    def test_advanced_ast_compatibility(self):
-        source = "\n".join([
-            'for each name in ["Ali", "Sara"]:', "    show name", "end for",
-            "try:", "    show missing_value", "except problem:",
-            '    show "caught"', "end try", ""
-        ])
-        output, instructions = self.run_compiled(source)
-        self.assertEqual(output, "Ali\nSara\ncaught\n")
-        self.assertIn("EXECUTE_AST", [item["opcode"] for item in instructions])
+            self.run_compiled(source)
 
     def test_logical_short_circuit(self):
         output, _ = self.run_compiled("show false and missing_value\n")
         self.assertEqual(output, "False\n")
+
+    def test_native_for_each_list_and_string(self):
+        source = '\n'.join([
+            'for each item in ["A", "B"]:', '    show item', 'end for',
+            'for letter in "xy":', '    show letter', 'end for', ''
+        ])
+        output, instructions = self.run_compiled(source)
+        self.assertEqual(output, 'A\nB\nx\ny\n')
+        opcodes = [item["opcode"] for item in instructions]
+        self.assertIn("ITER_START", opcodes)
+        self.assertIn("ITER_NEXT", opcodes)
+        self.assertNotIn("EXECUTE_AST", opcodes)
+
+    def test_for_each_restores_existing_variable(self):
+        source = '\n'.join([
+            'set item to "outside"', 'for each item in [1, 2]:',
+            '    show item', 'end for', 'show item', ''
+        ])
+        output, _ = self.run_compiled(source)
+        self.assertEqual(output, '1\n2\noutside\n')
+
+    def test_break_exits_for_each_and_restores_variable(self):
+        source = '\n'.join([
+            'set item to 99', 'for each item in [1, 2, 3]:',
+            '    if item == 2:', '        break', '    end if',
+            '    show item', 'end for', 'show item', ''
+        ])
+        output, _ = self.run_compiled(source)
+        self.assertEqual(output, '1\n99\n')
+
+    def test_continue_skips_for_each_iteration(self):
+        source = '\n'.join([
+            'for each item in [1, 2, 3, 4]:',
+            '    if item == 2:', '        continue', '    end if',
+            '    show item', 'end for', ''
+        ])
+        output, _ = self.run_compiled(source)
+        self.assertEqual(output, '1\n3\n4\n')
+
+    def test_nested_for_each_loops(self):
+        source = '\n'.join([
+            'for each outer in [1, 2]:',
+            '    for each inner in ["a", "b"]:',
+            '        show outer', '        show inner',
+            '    end for', 'end for', ''
+        ])
+        output, _ = self.run_compiled(source)
+        self.assertEqual(output, '1\na\n1\nb\n2\na\n2\nb\n')
+
+    def test_break_and_continue_in_while(self):
+        source = '\n'.join([
+            'set n to 0', 'while n < 10:', '    increase n by 1',
+            '    if n == 2:', '        continue', '    end if',
+            '    if n == 5:', '        break', '    end if',
+            '    show n', 'end while', ''
+        ])
+        output, _ = self.run_compiled(source)
+        self.assertEqual(output, '1\n3\n4\n')
+
+    def test_loop_variable_restored_after_nested_break(self):
+        source = '\n'.join([
+            'set item to 50', 'for each item in [1, 2]:',
+            '    for each inner in [8, 9]:', '        break', '    end for',
+            '    show item', 'end for', 'show item', ''
+        ])
+        output, _ = self.run_compiled(source)
+        self.assertEqual(output, '1\n2\n50\n')
+
+    def test_break_outside_loop_has_source_line(self):
+        with self.assertRaisesRegex(simple.SimpleError, "Line 2: 'break' can only be used inside a loop"):
+            simple.Compiler().compile_source('show "hello"\nbreak\n')
+
+    def test_runtime_error_has_source_line(self):
+        with self.assertRaisesRegex(simple.SimpleError, "Line 3: Unknown variable: missing"):
+            self.run_compiled('show 1\nshow 2\nshow missing\n')
+
+    def test_return_inside_native_for_each_restores_vm_state(self):
+        source = "\n".join([
+            "define function first(items):",
+            "    for each item in items:",
+            "        return item",
+            "    end for",
+            "    return 0",
+            "end function",
+            "show call first([4, 5])",
+            "show 99",
+            ""
+        ])
+        output, instructions = self.run_compiled(source)
+        self.assertEqual(output, "4\n99\n")
+        self.assertIn("ITER_START", [item["opcode"] for item in instructions])
+
+    def test_direct_interpreter_loop_control(self):
+        source = '\n'.join([
+            'for each n in [1, 2, 3]:',
+            '    if n == 2:', '        continue', '    end if',
+            '    show n', 'end for', ''
+        ])
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            simple.run(source)
+        self.assertEqual(output.getvalue(), '1\n3\n')
 
 
 if __name__ == "__main__":

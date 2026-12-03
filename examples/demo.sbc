@@ -1,0 +1,588 @@
+{
+  "format": "SIMPLE_BYTECODE",
+  "version": 3,
+  "vm": "SIMPLE_STACK_VM",
+  "source_name": "demo.simple",
+  "instructions": [
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "=== SIMPLE v1.2 Native Function VM Demo ==="
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 10
+    },
+    {
+      "opcode": "STORE",
+      "operand": "x"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 20
+    },
+    {
+      "opcode": "STORE",
+      "operand": "y"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Addition:"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "x"
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "y"
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "+"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "x"
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "y"
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "<"
+    },
+    {
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 19
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "The condition is true."
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 21
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "The condition is false."
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 0
+    },
+    {
+      "opcode": "STORE",
+      "operand": "count"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "While loop:"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "count"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 3
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "<"
+    },
+    {
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 36
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "count"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "count"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 1
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "+"
+    },
+    {
+      "opcode": "STORE",
+      "operand": "count"
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 25
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 10
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 20
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 30
+    },
+    {
+      "opcode": "MAKE_LIST",
+      "operand": 3
+    },
+    {
+      "opcode": "STORE",
+      "operand": "numbers"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "List length:"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "numbers"
+    },
+    {
+      "opcode": "LENGTH"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "name"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Ali"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "score"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 95
+    },
+    {
+      "opcode": "MAKE_DICT",
+      "operand": 2
+    },
+    {
+      "opcode": "DECLARE",
+      "operand": {
+        "name": "student",
+        "type": "dictionary"
+      }
+    },
+    {
+      "opcode": "EXECUTE_AST",
+      "operand": {
+        "__node__": "SetIndex",
+        "fields": {
+          "name": "student",
+          "key": {
+            "__node__": "String",
+            "fields": {
+              "value": "score"
+            }
+          },
+          "value": {
+            "__node__": "Number",
+            "fields": {
+              "value": 99
+            }
+          }
+        }
+      }
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "student"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "name"
+    },
+    {
+      "opcode": "INDEX"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "student"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "score"
+    },
+    {
+      "opcode": "INDEX"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 68
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "number"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 2
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "*"
+    },
+    {
+      "opcode": "RETURN"
+    },
+    {
+      "opcode": "PUSH_CONST"
+    },
+    {
+      "opcode": "RETURN"
+    },
+    {
+      "opcode": "DEFINE_FUNCTION",
+      "operand": {
+        "name": "double",
+        "parameters": [
+          "number"
+        ],
+        "entry": 62,
+        "finish": 68
+      }
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Function result:"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 21
+    },
+    {
+      "opcode": "CALL",
+      "operand": {
+        "name": "double",
+        "argc": 1,
+        "discard": false
+      }
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 91
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "number"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 1
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "<="
+    },
+    {
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 82
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 1
+    },
+    {
+      "opcode": "RETURN"
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 89
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "number"
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "number"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 1
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "-"
+    },
+    {
+      "opcode": "CALL",
+      "operand": {
+        "name": "factorial",
+        "argc": 1,
+        "discard": false
+      }
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "*"
+    },
+    {
+      "opcode": "RETURN"
+    },
+    {
+      "opcode": "PUSH_CONST"
+    },
+    {
+      "opcode": "RETURN"
+    },
+    {
+      "opcode": "DEFINE_FUNCTION",
+      "operand": {
+        "name": "factorial",
+        "parameters": [
+          "number"
+        ],
+        "entry": 75,
+        "finish": 91
+      }
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Recursive factorial:"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 5
+    },
+    {
+      "opcode": "CALL",
+      "operand": {
+        "name": "factorial",
+        "argc": 1,
+        "discard": false
+      }
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 100
+    },
+    {
+      "opcode": "STORE",
+      "operand": "outside"
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 106
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "value"
+    },
+    {
+      "opcode": "STORE",
+      "operand": "outside"
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "outside"
+    },
+    {
+      "opcode": "RETURN"
+    },
+    {
+      "opcode": "PUSH_CONST"
+    },
+    {
+      "opcode": "RETURN"
+    },
+    {
+      "opcode": "DEFINE_FUNCTION",
+      "operand": {
+        "name": "local_test",
+        "parameters": [
+          "value"
+        ],
+        "entry": 100,
+        "finish": 106
+      }
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Function-local value:"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 7
+    },
+    {
+      "opcode": "CALL",
+      "operand": {
+        "name": "local_test",
+        "argc": 1,
+        "discard": false
+      }
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Outer value remains:"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "outside"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "For-each loop:"
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "EXECUTE_AST",
+      "operand": {
+        "__node__": "ForEach",
+        "fields": {
+          "name": "number",
+          "iterable": {
+            "__node__": "Variable",
+            "fields": {
+              "name": "numbers"
+            }
+          },
+          "body": [
+            {
+              "__node__": "Show",
+              "fields": {
+                "value": {
+                  "__node__": "Variable",
+                  "fields": {
+                    "name": "number"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "opcode": "EXECUTE_AST",
+      "operand": {
+        "__node__": "TryExcept",
+        "fields": {
+          "body": [
+            {
+              "__node__": "Show",
+              "fields": {
+                "value": {
+                  "__node__": "Variable",
+                  "fields": {
+                    "name": "missing_value"
+                  }
+                }
+              }
+            }
+          ],
+          "handler": [
+            {
+              "__node__": "Show",
+              "fields": {
+                "value": {
+                  "__node__": "String",
+                  "fields": {
+                    "value": "Caught error:"
+                  }
+                }
+              }
+            },
+            {
+              "__node__": "Show",
+              "fields": {
+                "value": {
+                  "__node__": "Variable",
+                  "fields": {
+                    "name": "problem"
+                  }
+                }
+              }
+            }
+          ],
+          "error_name": "problem"
+        }
+      }
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "SIMPLE v1.2 demo completed."
+    },
+    {
+      "opcode": "PRINT"
+    },
+    {
+      "opcode": "HALT"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 """
-SIMPLE v1.2 — stack VM with native function calls and returns.
+SIMPLE v1.3 — stack VM with native functions, for-each loops, and loop control.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -186,11 +186,23 @@ class FunctionDefinition: name: str; parameters: list; body: list
 class CallFunction: name: str; arguments: list
 @dataclass
 class Return: value: object
+@dataclass
+class Break: pass
+@dataclass
+class Continue: pass
 
 
 class ReturnSignal(Exception):
     def __init__(self, value):
         self.value = value
+
+
+class BreakSignal(Exception):
+    pass
+
+
+class ContinueSignal(Exception):
+    pass
 
 
 class Parser:
@@ -233,7 +245,10 @@ class Parser:
             if self.check("DEDENT"):
                 self.advance()
                 continue
-            statements.append(self.statement())
+            start_line = self.current().line
+            statement = self.statement()
+            statement.line = start_line
+            statements.append(statement)
             self.skip_newlines()
         return statements
 
@@ -269,6 +284,12 @@ class Parser:
                 return self.function_call()
             if word == "return":
                 return self.return_statement()
+            if word == "break":
+                self.advance()
+                return Break()
+            if word == "continue":
+                self.advance()
+                return Continue()
             if word == "import":
                 return self.import_statement()
             if word == "read":
@@ -483,7 +504,10 @@ class Parser:
         body = []
         self.skip_newlines()
         while not self.check("DEDENT") and not self.check("EOF"):
-            body.append(self.statement())
+            start_line = self.current().line
+            statement = self.statement()
+            statement.line = start_line
+            body.append(statement)
             self.skip_newlines()
         self.expect("DEDENT", "expected the end of the indented block")
         return body
@@ -705,6 +729,7 @@ class Interpreter:
         self.variable_types = {}
         self.functions = {}
         self.function_depth = 0
+        self.loop_depth = 0
         self.max_loop_iterations = max_loop_iterations
         self.current_file = Path(current_file).resolve() if current_file else None
         self.imported_modules = set()
@@ -843,6 +868,8 @@ class Interpreter:
         values = [self.evaluate(argument) for argument in call.arguments]
         previous_variables = self.variables
         previous_types = self.variable_types
+        previous_loop_depth = self.loop_depth
+        self.loop_depth = 0
         self.variables = dict(previous_variables)
         self.variable_types = dict(previous_types)
         try:
@@ -859,6 +886,7 @@ class Interpreter:
         finally:
             self.variables = previous_variables
             self.variable_types = previous_types
+            self.loop_depth = previous_loop_depth
 
     def execute_block(self, statements):
         for statement in statements:
@@ -925,6 +953,14 @@ class Interpreter:
             if self.function_depth == 0:
                 raise SimpleError("'return' can only be used inside a function.")
             raise ReturnSignal(self.evaluate(statement.value) if statement.value is not None else None)
+        elif isinstance(statement, Break):
+            if self.loop_depth == 0:
+                raise SimpleError("'break' can only be used inside a loop.")
+            raise BreakSignal()
+        elif isinstance(statement, Continue):
+            if self.loop_depth == 0:
+                raise SimpleError("'continue' can only be used inside a loop.")
+            raise ContinueSignal()
         elif isinstance(statement, CreateVariable):
             if statement.name in self.variables:
                 raise SimpleError(f"Variable already exists: {statement.name}")
@@ -997,28 +1033,43 @@ class Interpreter:
                     raise SimpleError(f"Cannot remove {value!r}: it is not in {statement.name}.")
         elif isinstance(statement, While):
             count = 0
-            while self.evaluate(statement.condition):
-                if count >= self.max_loop_iterations:
-                    raise SimpleError("Loop safety limit reached (100,000 iterations).")
-                self.execute_block(statement.body)
-                count += 1
+            self.loop_depth += 1
+            try:
+                while self.evaluate(statement.condition):
+                    if count >= self.max_loop_iterations:
+                        raise SimpleError("Loop safety limit reached (100,000 iterations).")
+                    count += 1
+                    try:
+                        self.execute_block(statement.body)
+                    except ContinueSignal:
+                        continue
+                    except BreakSignal:
+                        break
+            finally:
+                self.loop_depth -= 1
         elif isinstance(statement, ForEach):
             values = self.evaluate(statement.iterable)
             if not isinstance(values, (list, str)):
                 raise SimpleError("A for-each loop needs a list or text value.")
-            # The loop variable exists only inside this loop.
             had_value = statement.name in self.variables
             old_value = self.variables.get(statement.name)
             had_type = statement.name in self.variable_types
             old_type = self.variable_types.get(statement.name)
+            self.loop_depth += 1
             try:
                 for index, value in enumerate(list(values)):
                     if index >= self.max_loop_iterations:
                         raise SimpleError("Loop safety limit reached (100,000 iterations).")
                     self.variables[statement.name] = value
                     self.variable_types.pop(statement.name, None)
-                    self.execute_block(statement.body)
+                    try:
+                        self.execute_block(statement.body)
+                    except ContinueSignal:
+                        continue
+                    except BreakSignal:
+                        break
             finally:
+                self.loop_depth -= 1
                 if had_value:
                     self.variables[statement.name] = old_value
                 else:
@@ -1029,17 +1080,26 @@ class Interpreter:
                     self.variable_types.pop(statement.name, None)
         elif isinstance(statement, RepeatUntil):
             count = 0
-            while not self.evaluate(statement.condition):
-                if count >= self.max_loop_iterations:
-                    raise SimpleError("Loop safety limit reached (100,000 iterations).")
-                self.execute_block(statement.body)
-                count += 1
+            self.loop_depth += 1
+            try:
+                while not self.evaluate(statement.condition):
+                    if count >= self.max_loop_iterations:
+                        raise SimpleError("Loop safety limit reached (100,000 iterations).")
+                    count += 1
+                    try:
+                        self.execute_block(statement.body)
+                    except ContinueSignal:
+                        continue
+                    except BreakSignal:
+                        break
+            finally:
+                self.loop_depth -= 1
 
 
 
 # SIMPLE portable bytecode compiler.
 BYTECODE_FORMAT = "SIMPLE_BYTECODE"
-BYTECODE_VERSION = 2
+BYTECODE_VERSION = 4
 
 
 def encode_node(value):
@@ -1086,7 +1146,7 @@ AST_NODE_TYPES = {
         SetVariable, CreateVariable, ChangeVariable, Show, If, RepeatUntil,
         While, ForEach, ListOperation, Length, DictionaryLiteral, Index,
         SetIndex, BuiltinCall, ReadFile, WriteFile, ImportModule, TryExcept,
-        FunctionDefinition, CallFunction, Return
+        FunctionDefinition, CallFunction, Return, Break, Continue
     )
 }
 
@@ -1096,11 +1156,15 @@ class Compiler:
 
     def __init__(self):
         self.instructions = []
+        self.loop_stack = []
+        self.current_line = None
 
     def emit(self, opcode, operand=None):
         item = {"opcode": opcode}
         if operand is not None:
             item["operand"] = operand
+        if self.current_line is not None:
+            item["line"] = self.current_line
         self.instructions.append(item)
         return len(self.instructions) - 1
 
@@ -1180,13 +1244,47 @@ class Compiler:
             loop_start = len(self.instructions)
             self.compile_expression(node.condition)
             exit_jump = self.emit("JUMP_IF_FALSE", -1)
+            context = {"kind": "while", "breaks": [], "continue_target": loop_start}
+            self.loop_stack.append(context)
             self.compile_block(node.body)
+            self.loop_stack.pop()
             self.emit("JUMP", loop_start)
-            self.patch(exit_jump, len(self.instructions))
+            loop_end = len(self.instructions)
+            self.patch(exit_jump, loop_end)
+            for position in context["breaks"]:
+                self.patch(position, loop_end)
+        elif isinstance(node, ForEach):
+            self.compile_expression(node.iterable)
+            start_position = self.emit("ITER_START", {"name": node.name, "exit": -1})
+            next_position = self.emit("ITER_NEXT", {"name": node.name, "exit": -1})
+            context = {"kind": "foreach", "breaks": [], "continue_target": next_position}
+            self.loop_stack.append(context)
+            self.compile_block(node.body)
+            self.loop_stack.pop()
+            self.emit("JUMP", next_position)
+            loop_end = len(self.instructions)
+            self.instructions[start_position]["operand"]["exit"] = loop_end
+            self.instructions[next_position]["operand"]["exit"] = loop_end
+            for position in context["breaks"]:
+                self.patch(position, loop_end)
+        elif isinstance(node, Break):
+            if not self.loop_stack:
+                raise SimpleError(f"Line {self.current_line}: 'break' can only be used inside a loop.")
+            context = self.loop_stack[-1]
+            if context["kind"] == "foreach":
+                self.emit("ITER_STOP")
+            context["breaks"].append(self.emit("JUMP", -1))
+        elif isinstance(node, Continue):
+            if not self.loop_stack:
+                raise SimpleError(f"Line {self.current_line}: 'continue' can only be used inside a loop.")
+            self.emit("JUMP", self.loop_stack[-1]["continue_target"])
         elif isinstance(node, FunctionDefinition):
             skip_body = self.emit("JUMP", -1)
             entry = len(self.instructions)
+            outer_loops = self.loop_stack
+            self.loop_stack = []
             self.compile_block(node.body)
+            self.loop_stack = outer_loops
             finish = len(self.instructions)
             self.emit("PUSH_CONST", None)
             self.emit("RETURN")
@@ -1213,16 +1311,21 @@ class Compiler:
 
     def compile_block(self, statements):
         for statement in statements:
+            previous_line = self.current_line
+            self.current_line = getattr(statement, "line", previous_line)
             self.compile_statement(statement)
+            self.current_line = previous_line
 
     def compile_source(self, source, source_name="<memory>"):
         tree = Parser(Lexer().tokenize(source)).parse()
         self.instructions = []
+        self.loop_stack = []
+        self.current_line = None
         self.compile_block(tree)
         self.emit("HALT")
         return {
             "format": BYTECODE_FORMAT,
-            "version": 3,
+            "version": BYTECODE_VERSION,
             "vm": "SIMPLE_STACK_VM",
             "source_name": Path(source_name).name if source_name != "<memory>" else source_name,
             "instructions": self.instructions,
@@ -1249,7 +1352,7 @@ def load_bytecode(bytecode_path):
         raise SimpleError(f"Could not load bytecode {str(path)!r}: {error}")
     if not isinstance(program, dict) or program.get("format") != BYTECODE_FORMAT:
         raise SimpleError("This file is not a valid SIMPLE bytecode program.")
-    if program.get("version") != 3 or program.get("vm") != "SIMPLE_STACK_VM":
+    if program.get("version") != 4 or program.get("vm") != "SIMPLE_STACK_VM":
         raise SimpleError("Unsupported bytecode. Recompile the source with this SIMPLE version.")
     instructions = program.get("instructions")
     if not isinstance(instructions, list):
@@ -1269,6 +1372,19 @@ class StackVirtualMachine:
         self.max_steps = 1_000_000
         self.vm_functions = {}
         self.call_frames = []
+        self.iterators = []
+        self.last_line = None
+
+    def _restore_iterator(self, iterator):
+        name = iterator["name"]
+        if iterator["had_value"]:
+            self.interpreter.variables[name] = iterator["old_value"]
+        else:
+            self.interpreter.variables.pop(name, None)
+        if iterator["had_type"]:
+            self.interpreter.variable_types[name] = iterator["old_type"]
+        else:
+            self.interpreter.variable_types.pop(name, None)
 
     def pop(self):
         if not self.stack:
@@ -1285,6 +1401,7 @@ class StackVirtualMachine:
             self.ip += 1
             if not isinstance(instruction, dict):
                 raise SimpleError("Invalid bytecode instruction.")
+            self.last_line = instruction.get("line")
             op = instruction.get("opcode")
             arg = instruction.get("operand")
 
@@ -1367,6 +1484,43 @@ class StackVirtualMachine:
             elif op == "JUMP_IF_FALSE":
                 if not self.pop():
                     self.ip = int(arg)
+            elif op == "ITER_START":
+                values = self.pop()
+                if not isinstance(values, (list, str)):
+                    raise SimpleError("A for-each loop needs a list or text value.")
+                name = arg["name"]
+                if not values:
+                    self.ip = int(arg["exit"])
+                else:
+                    self.iterators.append({
+                        "name": name,
+                        "values": list(values),
+                        "index": 0,
+                        "iterations": 0,
+                        "had_value": name in self.interpreter.variables,
+                        "old_value": self.interpreter.variables.get(name),
+                        "had_type": name in self.interpreter.variable_types,
+                        "old_type": self.interpreter.variable_types.get(name),
+                    })
+            elif op == "ITER_NEXT":
+                if not self.iterators:
+                    raise SimpleError("Invalid bytecode: iterator stack is empty.")
+                iterator = self.iterators[-1]
+                if iterator["index"] >= len(iterator["values"]):
+                    self._restore_iterator(self.iterators.pop())
+                    self.ip = int(arg["exit"])
+                else:
+                    if iterator["iterations"] >= self.interpreter.max_loop_iterations:
+                        raise SimpleError("Loop safety limit reached (100,000 iterations).")
+                    name = iterator["name"]
+                    self.interpreter.variables[name] = iterator["values"][iterator["index"]]
+                    self.interpreter.variable_types.pop(name, None)
+                    iterator["index"] += 1
+                    iterator["iterations"] += 1
+            elif op == "ITER_STOP":
+                if not self.iterators:
+                    raise SimpleError("Invalid bytecode: iterator stack is empty.")
+                self._restore_iterator(self.iterators.pop())
             elif op == "DEFINE_FUNCTION":
                 name = arg["name"]
                 if name in self.vm_functions:
@@ -1396,6 +1550,7 @@ class StackVirtualMachine:
                     "variable_types": self.interpreter.variable_types,
                     "stack_size": len(self.stack),
                     "function_depth": self.interpreter.function_depth,
+                    "iterator_depth": len(self.iterators),
                     "discard": bool(arg.get("discard", False)),
                     "name": name,
                 }
@@ -1411,6 +1566,8 @@ class StackVirtualMachine:
                     raise SimpleError("'return' can only be used inside a function.")
                 value = self.pop()
                 frame = self.call_frames.pop()
+                while len(self.iterators) > frame["iterator_depth"]:
+                    self._restore_iterator(self.iterators.pop())
                 self.interpreter.variables = frame["variables"]
                 self.interpreter.variable_types = frame["variable_types"]
                 self.interpreter.function_depth = frame["function_depth"]
@@ -1427,6 +1584,8 @@ class StackVirtualMachine:
                     if not self.call_frames:
                         raise SimpleError("'return' can only be used inside a function.")
                     frame = self.call_frames.pop()
+                    while len(self.iterators) > frame["iterator_depth"]:
+                        self._restore_iterator(self.iterators.pop())
                     self.interpreter.variables = frame["variables"]
                     self.interpreter.variable_types = frame["variable_types"]
                     self.interpreter.function_depth = frame["function_depth"]
@@ -1438,6 +1597,8 @@ class StackVirtualMachine:
                 raise SimpleError(f"Unknown bytecode opcode: {op!r}")
         if self.call_frames:
             raise SimpleError("Virtual machine stopped while a function was still running.")
+        if self.iterators:
+            raise SimpleError("Virtual machine stopped while a loop was still running.")
         if self.stack:
             raise SimpleError("Virtual machine finished with an unexpected non-empty stack.")
         return self.interpreter
@@ -1445,7 +1606,13 @@ class StackVirtualMachine:
 
 def run_bytecode(filename):
     instructions = load_bytecode(filename)
-    StackVirtualMachine(current_file=filename).run(instructions)
+    vm = StackVirtualMachine(current_file=filename)
+    try:
+        vm.run(instructions)
+    except SimpleError as error:
+        if vm.last_line is not None and not str(error).startswith("Line "):
+            raise SimpleError(f"Line {vm.last_line}: {error}") from error
+        raise
 
 
 def run(source, filename=None):
@@ -1456,7 +1623,13 @@ def run(source, filename=None):
 
 def run_bytecode(filename):
     instructions = load_bytecode(filename)
-    StackVirtualMachine(current_file=filename).run(instructions)
+    vm = StackVirtualMachine(current_file=filename)
+    try:
+        vm.run(instructions)
+    except SimpleError as error:
+        if vm.last_line is not None and not str(error).startswith("Line "):
+            raise SimpleError(f"Line {vm.last_line}: {error}") from error
+        raise
 
 
 def main():
@@ -1478,7 +1651,7 @@ def main():
                 args[1], args[2] if len(args) == 3 else None
             )
             print(f"Compiled successfully: {output}")
-            print("Bytecode version: 3 (SIMPLE_STACK_VM)")
+            print("Bytecode version: 4 (SIMPLE_STACK_VM)")
         elif args[0] == "run":
             if len(args) != 2:
                 print("Usage: python simple.py run <program.sbc>")

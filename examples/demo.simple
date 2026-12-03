@@ -1,73 +1,53 @@
-show "=== SIMPLE v1.2 Native Function VM Demo ==="
+show "=== SIMPLE v1.3 Native Loop VM Demo ==="
 
-set x to 10
-set y to 20
-show "Addition:"
-show x + y
-
-if x < y:
-    show "The condition is true."
-else:
-    show "The condition is false."
-end if
-
-set count to 0
-show "While loop:"
-while count < 3:
-    show count
-    increase count by 1
-end while
-
-set numbers to [10, 20, 30]
-show "List length:"
-show length of numbers
-
-create dictionary student = {"name": "Ali", "score": 95}
-set student["score"] to 99
-show student["name"]
-show student["score"]
-
-# Functions now compile to native CALL and RETURN instructions.
-define function double(number):
-    return number * 2
-end function
-
-show "Function result:"
-show call double(21)
-
-define function factorial(number):
-    if number <= 1:
-        return 1
-    else:
-        return number * call factorial(number - 1)
-    end if
-end function
-
-show "Recursive factorial:"
-show call factorial(5)
-
-# A function gets its own variable scope.
-set outside to 100
-define function local_test(value):
-    set outside to value
-    return outside
-end function
-show "Function-local value:"
-show call local_test(7)
-show "Outer value remains:"
-show outside
-
-# For-each and try/except still use the compatibility interpreter.
-show "For-each loop:"
+set numbers to [10, 20, 30, 40]
+show "Native for-each loop:"
 for each number in numbers:
     show number
 end for
 
-try:
-    show missing_value
-except problem:
-    show "Caught error:"
-    show problem
-end try
+show "Continue skips 20:"
+for each number in numbers:
+    if number == 20:
+        continue
+    end if
+    show number
+end for
 
-show "SIMPLE v1.2 demo completed."
+show "Break stops at 30:"
+for each number in numbers:
+    if number == 40:
+        break
+    end if
+    show number
+end for
+
+show "Nested loops:"
+for each row in [1, 2]:
+    for each column in ["A", "B"]:
+        show row
+        show column
+    end for
+end for
+
+set count to 0
+show "While with continue and break:"
+while count < 10:
+    increase count by 1
+    if count == 2:
+        continue
+    end if
+    if count == 5:
+        break
+    end if
+    show count
+end while
+
+set item to "original"
+for each item in [7, 8]:
+    show item
+end for
+show "Original loop variable restored:"
+show item
+
+show "=== SIMPLE v1.3 demo completed ==="
