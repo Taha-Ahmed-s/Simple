@@ -1,6 +1,6 @@
 {
   "format": "SIMPLE_BYTECODE",
-  "version": 5,
+  "version": 6,
   "vm": "SIMPLE_STACK_VM",
   "source_name": "demo.simple",
   "instructions": [
@@ -97,61 +97,46 @@
       "line": 12
     },
     {
-      "opcode": "EXECUTE_AST",
+      "opcode": "PUSH_CONST",
+      "operand": 40,
+      "line": 13
+    },
+    {
+      "opcode": "LIST_OPERATION",
       "operand": {
-        "__node__": "ListOperation",
-        "fields": {
-          "operation": "add",
-          "value": {
-            "__node__": "Number",
-            "fields": {
-              "value": 40
-            }
-          },
-          "name": "numbers",
-          "index": null
-        }
+        "operation": "add",
+        "name": "numbers"
       },
       "line": 13
     },
     {
-      "opcode": "EXECUTE_AST",
+      "opcode": "PUSH_CONST",
+      "operand": 15,
+      "line": 14
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 1,
+      "line": 14
+    },
+    {
+      "opcode": "LIST_OPERATION",
       "operand": {
-        "__node__": "ListOperation",
-        "fields": {
-          "operation": "insert",
-          "value": {
-            "__node__": "Number",
-            "fields": {
-              "value": 15
-            }
-          },
-          "name": "numbers",
-          "index": {
-            "__node__": "Number",
-            "fields": {
-              "value": 1
-            }
-          }
-        }
+        "operation": "insert",
+        "name": "numbers"
       },
       "line": 14
     },
     {
-      "opcode": "EXECUTE_AST",
+      "opcode": "PUSH_CONST",
+      "operand": 20,
+      "line": 15
+    },
+    {
+      "opcode": "LIST_OPERATION",
       "operand": {
-        "__node__": "ListOperation",
-        "fields": {
-          "operation": "remove",
-          "value": {
-            "__node__": "Number",
-            "fields": {
-              "value": 20
-            }
-          },
-          "name": "numbers",
-          "index": null
-        }
+        "operation": "remove",
+        "name": "numbers"
       },
       "line": 15
     },
@@ -165,26 +150,20 @@
       "line": 16
     },
     {
-      "opcode": "EVAL_AST",
+      "opcode": "LOAD",
+      "operand": "numbers",
+      "line": 17
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 15,
+      "line": 17
+    },
+    {
+      "opcode": "BUILTIN",
       "operand": {
-        "__node__": "BuiltinCall",
-        "fields": {
-          "name": "contains",
-          "arguments": [
-            {
-              "__node__": "Variable",
-              "fields": {
-                "name": "numbers"
-              }
-            },
-            {
-              "__node__": "Number",
-              "fields": {
-                "value": 15
-              }
-            }
-          ]
-        }
+        "name": "contains",
+        "argc": 2
       },
       "line": 17
     },
@@ -193,26 +172,20 @@
       "line": 17
     },
     {
-      "opcode": "EVAL_AST",
+      "opcode": "LOAD",
+      "operand": "numbers",
+      "line": 18
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 15,
+      "line": 18
+    },
+    {
+      "opcode": "BUILTIN",
       "operand": {
-        "__node__": "BuiltinCall",
-        "fields": {
-          "name": "index_of",
-          "arguments": [
-            {
-              "__node__": "Variable",
-              "fields": {
-                "name": "numbers"
-              }
-            },
-            {
-              "__node__": "Number",
-              "fields": {
-                "value": 15
-              }
-            }
-          ]
-        }
+        "name": "index_of",
+        "argc": 2
       },
       "line": 18
     },
@@ -230,67 +203,52 @@
       "line": 20
     },
     {
-      "opcode": "EXECUTE_AST",
+      "opcode": "LOAD",
+      "operand": "numbers",
+      "line": 21
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 50,
+      "line": 21
+    },
+    {
+      "opcode": "METHOD_CALL",
       "operand": {
-        "__node__": "ExpressionStatement",
-        "fields": {
-          "value": {
-            "__node__": "MethodCall",
-            "fields": {
-              "target": {
-                "__node__": "Variable",
-                "fields": {
-                  "name": "numbers"
-                }
-              },
-              "name": "append",
-              "arguments": [
-                {
-                  "__node__": "Number",
-                  "fields": {
-                    "value": 50
-                  }
-                }
-              ]
-            }
-          }
-        }
+        "name": "append",
+        "argc": 1
       },
       "line": 21
     },
     {
-      "opcode": "EXECUTE_AST",
+      "opcode": "POP",
+      "line": 21
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "numbers",
+      "line": 22
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 0,
+      "line": 22
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 5,
+      "line": 22
+    },
+    {
+      "opcode": "METHOD_CALL",
       "operand": {
-        "__node__": "ExpressionStatement",
-        "fields": {
-          "value": {
-            "__node__": "MethodCall",
-            "fields": {
-              "target": {
-                "__node__": "Variable",
-                "fields": {
-                  "name": "numbers"
-                }
-              },
-              "name": "insert",
-              "arguments": [
-                {
-                  "__node__": "Number",
-                  "fields": {
-                    "value": 0
-                  }
-                },
-                {
-                  "__node__": "Number",
-                  "fields": {
-                    "value": 5
-                  }
-                }
-              ]
-            }
-          }
-        }
+        "name": "insert",
+        "argc": 2
       },
+      "line": 22
+    },
+    {
+      "opcode": "POP",
       "line": 22
     },
     {
@@ -303,26 +261,20 @@
       "line": 23
     },
     {
-      "opcode": "EVAL_AST",
+      "opcode": "LOAD",
+      "operand": "numbers",
+      "line": 24
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 50,
+      "line": 24
+    },
+    {
+      "opcode": "METHOD_CALL",
       "operand": {
-        "__node__": "MethodCall",
-        "fields": {
-          "target": {
-            "__node__": "Variable",
-            "fields": {
-              "name": "numbers"
-            }
-          },
-          "name": "index",
-          "arguments": [
-            {
-              "__node__": "Number",
-              "fields": {
-                "value": 50
-              }
-            }
-          ]
-        }
+        "name": "index",
+        "argc": 1
       },
       "line": 24
     },
@@ -331,26 +283,20 @@
       "line": 24
     },
     {
-      "opcode": "EVAL_AST",
+      "opcode": "LOAD",
+      "operand": "numbers",
+      "line": 25
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 30,
+      "line": 25
+    },
+    {
+      "opcode": "METHOD_CALL",
       "operand": {
-        "__node__": "MethodCall",
-        "fields": {
-          "target": {
-            "__node__": "Variable",
-            "fields": {
-              "name": "numbers"
-            }
-          },
-          "name": "contains",
-          "arguments": [
-            {
-              "__node__": "Number",
-              "fields": {
-                "value": 30
-              }
-            }
-          ]
-        }
+        "name": "contains",
+        "argc": 1
       },
       "line": 25
     },
@@ -398,25 +344,18 @@
       "line": 28
     },
     {
-      "opcode": "EXECUTE_AST",
-      "operand": {
-        "__node__": "SetIndex",
-        "fields": {
-          "name": "student",
-          "key": {
-            "__node__": "String",
-            "fields": {
-              "value": "score"
-            }
-          },
-          "value": {
-            "__node__": "Number",
-            "fields": {
-              "value": 99
-            }
-          }
-        }
-      },
+      "opcode": "PUSH_CONST",
+      "operand": "score",
+      "line": 29
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 99,
+      "line": 29
+    },
+    {
+      "opcode": "SET_INDEX",
+      "operand": "student",
       "line": 29
     },
     {
@@ -438,61 +377,47 @@
       "line": 30
     },
     {
-      "opcode": "EXECUTE_AST",
+      "opcode": "LOAD",
+      "operand": "student",
+      "line": 31
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "grade",
+      "line": 31
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "A",
+      "line": 31
+    },
+    {
+      "opcode": "METHOD_CALL",
       "operand": {
-        "__node__": "ExpressionStatement",
-        "fields": {
-          "value": {
-            "__node__": "MethodCall",
-            "fields": {
-              "target": {
-                "__node__": "Variable",
-                "fields": {
-                  "name": "student"
-                }
-              },
-              "name": "set",
-              "arguments": [
-                {
-                  "__node__": "String",
-                  "fields": {
-                    "value": "grade"
-                  }
-                },
-                {
-                  "__node__": "String",
-                  "fields": {
-                    "value": "A"
-                  }
-                }
-              ]
-            }
-          }
-        }
+        "name": "set",
+        "argc": 2
       },
       "line": 31
     },
     {
-      "opcode": "EVAL_AST",
+      "opcode": "POP",
+      "line": 31
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "student",
+      "line": 32
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "grade",
+      "line": 32
+    },
+    {
+      "opcode": "METHOD_CALL",
       "operand": {
-        "__node__": "MethodCall",
-        "fields": {
-          "target": {
-            "__node__": "Variable",
-            "fields": {
-              "name": "student"
-            }
-          },
-          "name": "get",
-          "arguments": [
-            {
-              "__node__": "String",
-              "fields": {
-                "value": "grade"
-              }
-            }
-          ]
-        }
+        "name": "get",
+        "argc": 1
       },
       "line": 32
     },
@@ -501,20 +426,15 @@
       "line": 32
     },
     {
-      "opcode": "EXECUTE_AST",
+      "opcode": "PUSH_CONST",
+      "operand": "name",
+      "line": 33
+    },
+    {
+      "opcode": "LIST_OPERATION",
       "operand": {
-        "__node__": "ListOperation",
-        "fields": {
-          "operation": "remove",
-          "value": {
-            "__node__": "String",
-            "fields": {
-              "value": "name"
-            }
-          },
-          "name": "student",
-          "index": null
-        }
+        "operation": "remove",
+        "name": "student"
       },
       "line": 33
     },

@@ -1,0 +1,6 @@
+let numbers = [10, 20, 30]
+add 40 to numbers
+insert 15 at 1 in numbers
+remove 20 from numbers
+show contains(numbers, 15)
+show index_of(numbers, 15) 

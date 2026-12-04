@@ -1,0 +1,8 @@
+show "Welcome to SIMPLE Store!"
+
+call show_products()
+
+ 
+
+show "You selected:"
+show choice
