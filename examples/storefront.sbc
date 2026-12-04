@@ -1,0 +1,615 @@
+{
+  "format": "SIMPLE_BYTECODE",
+  "version": 7,
+  "vm": "SIMPLE_STACK_VM",
+  "source_name": "storefront.simple",
+  "instructions": [
+    {
+      "opcode": "JUMP",
+      "operand": 19,
+      "line": 3
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "",
+      "line": 4
+    },
+    {
+      "opcode": "PRINT",
+      "line": 4
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "========== SIMPLE STORE ==========",
+      "line": 5
+    },
+    {
+      "opcode": "PRINT",
+      "line": 5
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "1. Notebook       - $5",
+      "line": 6
+    },
+    {
+      "opcode": "PRINT",
+      "line": 6
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "2. Pen            - $2",
+      "line": 7
+    },
+    {
+      "opcode": "PRINT",
+      "line": 7
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "3. Backpack       - $25",
+      "line": 8
+    },
+    {
+      "opcode": "PRINT",
+      "line": 8
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "4. Water bottle   - $10",
+      "line": 9
+    },
+    {
+      "opcode": "PRINT",
+      "line": 9
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "5. Headphones     - $30",
+      "line": 10
+    },
+    {
+      "opcode": "PRINT",
+      "line": 10
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "==================================",
+      "line": 11
+    },
+    {
+      "opcode": "PRINT",
+      "line": 11
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "line": 3
+    },
+    {
+      "opcode": "RETURN",
+      "line": 3
+    },
+    {
+      "opcode": "DEFINE_FUNCTION",
+      "operand": {
+        "name": "show_products",
+        "parameters": [],
+        "entry": 1,
+        "finish": 19
+      },
+      "line": 3
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Welcome to SIMPLE Store!",
+      "line": 14
+    },
+    {
+      "opcode": "PRINT",
+      "line": 14
+    },
+    {
+      "opcode": "CALL",
+      "operand": {
+        "name": "show_products",
+        "argc": 0,
+        "discard": true
+      },
+      "line": 15
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Choose a product (1-5): ",
+      "line": 16
+    },
+    {
+      "opcode": "INPUT",
+      "operand": {
+        "name": "choice",
+        "kind": "number"
+      },
+      "line": 16
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "",
+      "line": 18
+    },
+    {
+      "opcode": "STORE",
+      "operand": "product",
+      "line": 18
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 0,
+      "line": 19
+    },
+    {
+      "opcode": "STORE",
+      "operand": "price",
+      "line": 19
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "choice",
+      "line": 21
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 1,
+      "line": 21
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "==",
+      "line": 21
+    },
+    {
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 38,
+      "line": 21
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Notebook",
+      "line": 22
+    },
+    {
+      "opcode": "STORE",
+      "operand": "product",
+      "line": 22
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 5,
+      "line": 23
+    },
+    {
+      "opcode": "STORE",
+      "operand": "price",
+      "line": 23
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 76,
+      "line": 21
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "choice",
+      "line": 21
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 2,
+      "line": 21
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "==",
+      "line": 21
+    },
+    {
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 47,
+      "line": 21
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Pen",
+      "line": 25
+    },
+    {
+      "opcode": "STORE",
+      "operand": "product",
+      "line": 25
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 2,
+      "line": 26
+    },
+    {
+      "opcode": "STORE",
+      "operand": "price",
+      "line": 26
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 76,
+      "line": 21
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "choice",
+      "line": 21
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 3,
+      "line": 21
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "==",
+      "line": 21
+    },
+    {
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 56,
+      "line": 21
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Backpack",
+      "line": 28
+    },
+    {
+      "opcode": "STORE",
+      "operand": "product",
+      "line": 28
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 25,
+      "line": 29
+    },
+    {
+      "opcode": "STORE",
+      "operand": "price",
+      "line": 29
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 76,
+      "line": 21
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "choice",
+      "line": 21
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 4,
+      "line": 21
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "==",
+      "line": 21
+    },
+    {
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 65,
+      "line": 21
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Water bottle",
+      "line": 31
+    },
+    {
+      "opcode": "STORE",
+      "operand": "product",
+      "line": 31
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 10,
+      "line": 32
+    },
+    {
+      "opcode": "STORE",
+      "operand": "price",
+      "line": 32
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 76,
+      "line": 21
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "choice",
+      "line": 21
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 5,
+      "line": 21
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "==",
+      "line": 21
+    },
+    {
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 74,
+      "line": 21
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Headphones",
+      "line": 34
+    },
+    {
+      "opcode": "STORE",
+      "operand": "product",
+      "line": 34
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 30,
+      "line": 35
+    },
+    {
+      "opcode": "STORE",
+      "operand": "price",
+      "line": 35
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 76,
+      "line": 21
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Sorry, that product number is not available.",
+      "line": 37
+    },
+    {
+      "opcode": "PRINT",
+      "line": 37
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "price",
+      "line": 40
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 0,
+      "line": 40
+    },
+    {
+      "opcode": "BINARY",
+      "operand": ">",
+      "line": 40
+    },
+    {
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 120,
+      "line": 40
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "How many would you like? ",
+      "line": 41
+    },
+    {
+      "opcode": "INPUT",
+      "operand": {
+        "name": "quantity",
+        "kind": "number"
+      },
+      "line": 41
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "quantity",
+      "line": 42
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 0,
+      "line": 42
+    },
+    {
+      "opcode": "BINARY",
+      "operand": ">",
+      "line": 42
+    },
+    {
+      "opcode": "JUMP_IF_FALSE",
+      "operand": 118,
+      "line": 42
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "price",
+      "line": 43
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "quantity",
+      "line": 43
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "*",
+      "line": 43
+    },
+    {
+      "opcode": "STORE",
+      "operand": "total",
+      "line": 43
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "",
+      "line": 44
+    },
+    {
+      "opcode": "PRINT",
+      "line": 44
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "========== YOUR RECEIPT ==========",
+      "line": 45
+    },
+    {
+      "opcode": "PRINT",
+      "line": 45
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Product: ",
+      "line": 46
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "product",
+      "line": 46
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "+",
+      "line": 46
+    },
+    {
+      "opcode": "PRINT",
+      "line": 46
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Quantity: ",
+      "line": 47
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "quantity",
+      "line": 47
+    },
+    {
+      "opcode": "BUILTIN",
+      "operand": {
+        "name": "to_text",
+        "argc": 1
+      },
+      "line": 47
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "+",
+      "line": 47
+    },
+    {
+      "opcode": "PRINT",
+      "line": 47
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Unit price: $",
+      "line": 48
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "price",
+      "line": 48
+    },
+    {
+      "opcode": "BUILTIN",
+      "operand": {
+        "name": "to_text",
+        "argc": 1
+      },
+      "line": 48
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "+",
+      "line": 48
+    },
+    {
+      "opcode": "PRINT",
+      "line": 48
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Total: $",
+      "line": 49
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "total",
+      "line": 49
+    },
+    {
+      "opcode": "BUILTIN",
+      "operand": {
+        "name": "to_text",
+        "argc": 1
+      },
+      "line": 49
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "+",
+      "line": 49
+    },
+    {
+      "opcode": "PRINT",
+      "line": 49
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Thank you for shopping with us!",
+      "line": 50
+    },
+    {
+      "opcode": "PRINT",
+      "line": 50
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "==================================",
+      "line": 51
+    },
+    {
+      "opcode": "PRINT",
+      "line": 51
+    },
+    {
+      "opcode": "JUMP",
+      "operand": 120,
+      "line": 42
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Quantity must be greater than zero.",
+      "line": 53
+    },
+    {
+      "opcode": "PRINT",
+      "line": 53
+    },
+    {
+      "opcode": "HALT"
+    }
+  ],
+  "source_path": "/workspaces/Simple/examples/storefront.simple"
+}
