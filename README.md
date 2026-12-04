@@ -1,45 +1,72 @@
-# SIMPLE v1.6
+# SIMPLE v1.7
 
-SIMPLE is a beginner-friendly programming language with both natural-English and compact syntax.
+SIMPLE is a beginner-friendly programming language with natural-English and compact syntax, a compiler, and a stack virtual machine.
 
-## New in v1.6: interactive input
+## What's new in v1.7
+
+- Numeric input can have an inclusive minimum and maximum.
+- Invalid numeric text is reported and prompts again instead of terminating the program.
+- Out-of-range values are reported and prompts again.
+- Whole-number input remains an integer; decimal input remains a float.
+- Numeric input rejects non-finite values such as `nan` and `inf`.
+- Range expressions are evaluated once before input begins.
+- The compiler emits a native `INPUT` instruction with range metadata.
+- Bytecode version is now 8. Recompile `.simple` source files; old v7 `.sbc` files are not compatible.
+
+## New syntax
+
+```simple
+ask number for age between 1 and 120 with "Enter your age: "
+show age
+```
+
+The minimum and maximum are inclusive. If the user enters invalid text or a number outside the range, SIMPLE displays an explanation and asks again.
+
+Unbounded input remains supported:
 
 ```simple
 ask user for name with "What is your name? "
-ask number for age with "How old are you? "
-show "Hello, " + name
-show age + 1
+ask number for quantity with "How many? "
 ```
 
-- `ask user` stores the response as text.
-- `ask number` accepts whole numbers and decimals. Whole-number input is stored as an integer.
-- Invalid numeric input raises a clear SIMPLE error instead of silently storing text.
-- The compiler emits a native `INPUT` bytecode instruction; the VM validates its operand and executes it directly.
+`between` is currently supported for numeric input only.
 
 ## Run in GitHub Codespaces
 
-```bash
-python3 simple.py examples/input_demo.simple
-python3 simple.py examples/storefront.simple
-```
-
-## Compile and run the storefront with the VM
+From the project directory, unzip the downloaded package, then copy the files into your repository:
 
 ```bash
-python3 simple.py compile examples/storefront.simple
-python3 simple.py run examples/storefront.sbc
+unzip SIMPLE_v1_7.zip
+cp SIMPLE_v1_7_package/simple.py simple.py
+cp -r SIMPLE_v1_7_package/examples/. examples/
+cp -r SIMPLE_v1_7_package/tests/. tests/
 ```
 
-## Disassemble bytecode
+Run the example with the interpreter:
 
 ```bash
-python3 simple.py disassemble examples/storefront.sbc
+python3 simple.py examples/validated_input.simple
 ```
 
-## Run v1.6 input regression tests
+Compile and run it with the VM:
+
+```bash
+python3 simple.py compile examples/validated_input.simple
+python3 simple.py run examples/validated_input.sbc
+```
+
+Inspect its bytecode:
+
+```bash
+python3 simple.py disassemble examples/validated_input.sbc
+```
+
+Run the complete test suite:
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-Bytecode format version: 7.
+## Test result
+
+The package's test suite was run locally: **41 tests passed**.

@@ -1,10 +1,11 @@
 """
-SIMPLE v1.6 — interactive input with native VM support.
+SIMPLE v1.7 — interactive input with native VM support.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
 from dataclasses import dataclass, fields, is_dataclass
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -153,7 +154,7 @@ class ChangeVariable: name: str; op: str; value: object
 @dataclass
 class Show: value: object
 @dataclass
-class Input: name: str; kind: str; prompt: object
+class Input: name: str; kind: str; prompt: object; minimum: object = None; maximum: object = None
 @dataclass
 class If: condition: object; body: list; else_body: list
 @dataclass
@@ -364,8 +365,10 @@ class Parser:
         return ChangeVariable(name, "+" if direction == "increase" else "-", amount)
 
     def input_statement(self):
-        # Natural-English input: ask user for name with "Your name: "
-        # Numeric input:        ask number for age with "Your age: "
+        # Examples:
+        # ask user for name with "Your name: "
+        # ask number for age with "Your age: "
+        # ask number for age between 1 and 120 with "Your age: "
         self.advance()  # ask
         kind_token = self.expect("WORD", "expected 'user' or 'number' after 'ask'")
         kind = kind_token.value.lower()
@@ -375,11 +378,21 @@ class Parser:
         if for_word.value.lower() != "for":
             raise SimpleError(f"Line {for_word.line}: expected 'for' after input type.")
         name = self.expect("WORD", "expected a variable name after 'for'").value
+        minimum = maximum = None
+        if self.current().kind == "WORD" and self.current().value.lower() == "between":
+            between_word = self.advance()
+            if kind != "number":
+                raise SimpleError(f"Line {between_word.line}: 'between' can only be used with numeric input.")
+            minimum = self.expression(3)
+            and_word = self.expect("WORD", "expected 'and' between the minimum and maximum")
+            if and_word.value.lower() != "and":
+                raise SimpleError(f"Line {and_word.line}: expected 'and' between the minimum and maximum.")
+            maximum = self.expression(3)
         with_word = self.expect("WORD", "expected 'with' before the prompt")
         if with_word.value.lower() != "with":
             raise SimpleError(f"Line {with_word.line}: expected 'with' before the prompt.")
         prompt = self.expression()
-        return Input(name, kind, prompt)
+        return Input(name, kind, prompt, minimum, maximum)
 
     def show_statement(self):
         self.advance()
@@ -1049,21 +1062,42 @@ class Interpreter:
             owner.loop_depth = previous_loop_depth
 
     @staticmethod
-    def read_input(name, kind, prompt):
+    def read_input(name, kind, prompt, minimum=None, maximum=None):
         if not isinstance(prompt, str):
             raise SimpleError("The input prompt must be text.")
-        raw = input(prompt)
         if kind == "user":
-            return raw
-        if kind == "number":
-            text = raw.strip()
+            return input(prompt)
+        if kind != "number":
+            raise SimpleError(f"Invalid input type: {kind!r}.")
+        bounded = minimum is not None or maximum is not None
+        if bounded:
+            for label, bound in (("minimum", minimum), ("maximum", maximum)):
+                if bound is not None and (
+                    isinstance(bound, bool) or not isinstance(bound, (int, float))
+                    or not math.isfinite(bound)
+                ):
+                    raise SimpleError(f"The {label} input limit for {name!r} must be a finite number.")
+            if minimum is None or maximum is None:
+                raise SimpleError("A numeric input range needs both a minimum and a maximum.")
+            if minimum > maximum:
+                raise SimpleError(f"The minimum for {name!r} cannot be greater than its maximum.")
+        while True:
+            raw = input(prompt)
             try:
-                # Preserve whole numbers as integers; otherwise accept decimals.
-                number = float(text)
+                number = float(raw.strip())
+                if not math.isfinite(number):
+                    raise ValueError
             except ValueError:
-                raise SimpleError(f"Invalid number for {name!r}: {raw!r}. Please enter a number.")
-            return int(number) if number.is_integer() else number
-        raise SimpleError(f"Invalid input type: {kind!r}.")
+                print(f"Invalid number for {name!r}. Please enter a valid number.")
+                continue
+            value = int(number) if number.is_integer() else number
+            if bounded and value < minimum:
+                print(f"{name.capitalize()} must be at least {minimum}. Please try again.")
+                continue
+            if bounded and value > maximum:
+                print(f"{name.capitalize()} must be at most {maximum}. Please try again.")
+                continue
+            return value
 
     def execute_block(self, statements):
         for statement in statements:
@@ -1212,7 +1246,9 @@ class Interpreter:
             print(self.evaluate(statement.value))
         elif isinstance(statement, Input):
             prompt = self.evaluate(statement.prompt)
-            value = self.read_input(statement.name, statement.kind, prompt)
+            minimum = self.evaluate(statement.minimum) if statement.minimum is not None else None
+            maximum = self.evaluate(statement.maximum) if statement.maximum is not None else None
+            value = self.read_input(statement.name, statement.kind, prompt, minimum, maximum)
             self.check_declared_type(statement.name, value)
             self.variables[statement.name] = value
             self.variable_types.pop(statement.name, None)
@@ -1319,7 +1355,7 @@ class Interpreter:
 
 # SIMPLE portable bytecode compiler.
 BYTECODE_FORMAT = "SIMPLE_BYTECODE"
-BYTECODE_VERSION = 7
+BYTECODE_VERSION = 8
 
 
 def encode_node(value):
@@ -1453,7 +1489,11 @@ class Compiler:
             self.emit("PRINT")
         elif isinstance(node, Input):
             self.compile_expression(node.prompt)
-            self.emit("INPUT", {"name": node.name, "kind": node.kind})
+            bounded = node.minimum is not None or node.maximum is not None
+            if bounded:
+                self.compile_expression(node.minimum)
+                self.compile_expression(node.maximum)
+            self.emit("INPUT", {"name": node.name, "kind": node.kind, "bounded": bounded})
         elif isinstance(node, ImportModule):
             self.emit("IMPORT_MODULE", {"name": node.name, "alias": node.alias})
         elif isinstance(node, SetVariable):
@@ -1656,7 +1696,9 @@ def load_bytecode(bytecode_path):
             raise SimpleError(f"Invalid bytecode: bad name operand at instruction {index}.")
         if opcode == "INPUT":
             if (not isinstance(operand, dict) or not isinstance(operand.get("name"), str)
-                    or not operand["name"] or operand.get("kind") not in ("user", "number")):
+                    or not operand["name"] or operand.get("kind") not in ("user", "number")
+                    or ("bounded" in operand and not isinstance(operand.get("bounded"), bool))
+                    or (operand.get("bounded", False) and operand.get("kind") != "number")):
                 raise SimpleError(f"Invalid bytecode: bad INPUT operand at instruction {index}.")
         if opcode in ("MAKE_LIST", "MAKE_DICT") and (not isinstance(operand, int) or isinstance(operand, bool) or operand < 0):
             raise SimpleError(f"Invalid bytecode: bad collection size at instruction {index}.")
@@ -1862,8 +1904,13 @@ class StackVirtualMachine:
             elif op == "PRINT":
                 print(self.pop())
             elif op == "INPUT":
+                if arg.get("bounded", False):
+                    maximum = self.pop()
+                    minimum = self.pop()
+                else:
+                    minimum = maximum = None
                 prompt = self.pop()
-                value = self.interpreter.read_input(arg["name"], arg["kind"], prompt)
+                value = self.interpreter.read_input(arg["name"], arg["kind"], prompt, minimum, maximum)
                 self.interpreter.check_declared_type(arg["name"], value)
                 self.interpreter.variables[arg["name"]] = value
                 self.interpreter.variable_types.pop(arg["name"], None)

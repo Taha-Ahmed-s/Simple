@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.7
+- Added inclusive numeric input ranges with `between MIN and MAX`.
+- Added retry behavior for invalid numeric input and out-of-range values.
+- Added finite-number checks for input and range limits.
+- Added native VM support for bounded input.
+- Upgraded bytecode format version from 7 to 8.
+- Added regression tests for interpreter and compiled VM behavior.
+
+
+
 ## SIMPLE v1.6
 - Added `ask user for name with "..."` for text input.
 - Added `ask number for age with "..."` for numeric input.

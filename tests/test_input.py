@@ -1,83 +1,102 @@
 import contextlib
 import io
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import importlib.util
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-import simple
+SPEC = importlib.util.spec_from_file_location("simple_input_v17", ROOT / "simple.py")
+simple = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(simple)
 
 
 class InputFeatureTests(unittest.TestCase):
     def test_parser_builds_user_input_node(self):
-        tree = simple.Parser(simple.Lexer().tokenize(
+        node = simple.Parser(simple.Lexer().tokenize(
             'ask user for name with "Name: "\n'
-        )).parse()
-        self.assertIsInstance(tree[0], simple.Input)
-        self.assertEqual((tree[0].name, tree[0].kind), ("name", "user"))
+        )).parse()[0]
+        self.assertIsInstance(node, simple.Input)
+        self.assertEqual((node.name, node.kind), ("name", "user"))
 
     def test_parser_builds_number_input_node(self):
-        tree = simple.Parser(simple.Lexer().tokenize(
+        node = simple.Parser(simple.Lexer().tokenize(
             'ask number for age with "Age: "\n'
-        )).parse()
-        self.assertEqual((tree[0].name, tree[0].kind), ("age", "number"))
+        )).parse()[0]
+        self.assertIsInstance(node, simple.Input)
+        self.assertEqual((node.name, node.kind), ("age", "number"))
+
+    def test_parser_builds_bounded_input_node(self):
+        node = simple.Parser(simple.Lexer().tokenize(
+            'ask number for age between 1 and 120 with "Age: "\n'
+        )).parse()[0]
+        self.assertEqual(node.minimum.value, 1)
+        self.assertEqual(node.maximum.value, 120)
 
     def test_interpreter_user_input(self):
-        with patch("builtins.input", return_value="Sara"):
-            interpreter = simple.Interpreter()
-            interpreter.execute_block(simple.Parser(simple.Lexer().tokenize(
-                'ask user for name with "Name: "\n'
-            )).parse())
-        self.assertEqual(interpreter.variables["name"], "Sara")
+        output = io.StringIO()
+        with patch("builtins.input", return_value="Ada"):
+            with contextlib.redirect_stdout(output):
+                simple.run('ask user for name with "Name: "\nshow name\n')
+        self.assertEqual(output.getvalue(), "Ada\n")
 
     def test_interpreter_number_input_and_integer_preservation(self):
-        with patch("builtins.input", return_value="21"):
-            interpreter = simple.Interpreter()
-            interpreter.execute_block(simple.Parser(simple.Lexer().tokenize(
-                'ask number for age with "Age: "\n'
-            )).parse())
-        self.assertEqual(interpreter.variables["age"], 21)
-        self.assertIs(type(interpreter.variables["age"]), int)
-
-    def test_invalid_number_has_clear_error(self):
-        with patch("builtins.input", return_value="twenty"):
-            interpreter = simple.Interpreter()
-            tree = simple.Parser(simple.Lexer().tokenize(
-                'ask number for age with "Age: "\n'
-            )).parse()
-            with self.assertRaisesRegex(simple.SimpleError, "Please enter a number"):
-                interpreter.execute_block(tree)
-
-    def test_compiled_vm_uses_native_input_opcode(self):
-        source = 'ask number for count with "Count: "\nshow count\n'
-        program = simple.Compiler().compile_source(source)
-        self.assertIn("INPUT", [item["opcode"] for item in program["instructions"]])
         output = io.StringIO()
-        with patch("builtins.input", return_value="7"), contextlib.redirect_stdout(output):
-            vm = simple.StackVirtualMachine()
-            vm.run(program["instructions"])
-        self.assertEqual(vm.interpreter.variables["count"], 7)
-        self.assertEqual(output.getvalue(), "7\n")
+        with patch("builtins.input", return_value="42"):
+            with contextlib.redirect_stdout(output):
+                simple.run('ask number for age with "Age: "\nshow age\n')
+        self.assertEqual(output.getvalue(), "42\n")
+
+    def test_invalid_number_retries_until_valid(self):
+        output = io.StringIO()
+        with patch("builtins.input", side_effect=["twenty", "20"]):
+            with contextlib.redirect_stdout(output):
+                simple.run('ask number for age with "Age: "\nshow age\n')
+        self.assertIn("Invalid number", output.getvalue())
+        self.assertTrue(output.getvalue().endswith("20\n"))
+
+    def test_bounded_number_retries_out_of_range_values(self):
+        output = io.StringIO()
+        with patch("builtins.input", side_effect=["0", "121", "30"]):
+            with contextlib.redirect_stdout(output):
+                simple.run('ask number for age between 1 and 120 with "Age: "\nshow age\n')
+        self.assertIn("at least 1", output.getvalue())
+        self.assertIn("at most 120", output.getvalue())
+        self.assertTrue(output.getvalue().endswith("30\n"))
+
+    def test_compiled_vm_uses_native_bounded_input(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "input.simple"
+            path.write_text(
+                'ask number for age between 1 and 120 with "Age: "\nshow age\n',
+                encoding="utf-8",
+            )
+            bytecode_path = simple.Compiler().compile_file(path)
+            import json
+            program = json.loads(Path(bytecode_path).read_text(encoding="utf-8"))
+            input_instruction = next(i for i in program["instructions"] if i["opcode"] == "INPUT")
+            self.assertEqual(input_instruction["operand"], {
+                "name": "age", "kind": "number", "bounded": True
+            })
+            output = io.StringIO()
+            with patch("builtins.input", side_effect=["bad", "121", "45"]):
+                with contextlib.redirect_stdout(output):
+                    simple.run_bytecode(bytecode_path)
+            self.assertIn("Invalid number", output.getvalue())
+            self.assertIn("at most 120", output.getvalue())
+            self.assertTrue(output.getvalue().endswith("45\n"))
 
     def test_bytecode_validator_rejects_bad_input_operand(self):
         import json
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "bad.sbc"
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "bad.sbc"
             path.write_text(json.dumps({
-                "format": simple.BYTECODE_FORMAT,
-                "version": simple.BYTECODE_VERSION,
-                "vm": "SIMPLE_STACK_VM",
-                "instructions": [
-                    {"opcode": "INPUT", "operand": {"name": "age", "kind": "boolean"}},
-                    {"opcode": "HALT"},
-                ],
-            }))
-            with self.assertRaisesRegex(simple.SimpleError, "bad INPUT operand"):
+                "format": "SIMPLE_BYTECODE", "version": 8, "vm": "SIMPLE_STACK_VM",
+                "instructions": [{"opcode": "INPUT", "operand": {
+                    "name": "age", "kind": "number", "bounded": "yes"
+                }}],
+            }), encoding="utf-8")
+            with self.assertRaises(simple.SimpleError) as caught:
                 simple.load_bytecode(path)
-
-
-if __name__ == "__main__":
-    unittest.main()
+            self.assertIn("bad INPUT operand", str(caught.exception))

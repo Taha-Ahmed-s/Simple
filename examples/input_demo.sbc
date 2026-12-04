@@ -1,0 +1,85 @@
+{
+  "format": "SIMPLE_BYTECODE",
+  "version": 7,
+  "vm": "SIMPLE_STACK_VM",
+  "source_name": "input_demo.simple",
+  "instructions": [
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "What is your name? ",
+      "line": 2
+    },
+    {
+      "opcode": "INPUT",
+      "operand": {
+        "name": "name",
+        "kind": "user"
+      },
+      "line": 2
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "How old are you? ",
+      "line": 3
+    },
+    {
+      "opcode": "INPUT",
+      "operand": {
+        "name": "age",
+        "kind": "number"
+      },
+      "line": 3
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Hello, ",
+      "line": 4
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "name",
+      "line": 4
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "+",
+      "line": 4
+    },
+    {
+      "opcode": "PRINT",
+      "line": 4
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Next year you will be:",
+      "line": 5
+    },
+    {
+      "opcode": "PRINT",
+      "line": 5
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "age",
+      "line": 6
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 1,
+      "line": 6
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "+",
+      "line": 6
+    },
+    {
+      "opcode": "PRINT",
+      "line": 6
+    },
+    {
+      "opcode": "HALT"
+    }
+  ],
+  "source_path": "/workspaces/Simple/examples/input_demo.simple"
+}
