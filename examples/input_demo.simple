@@ -1,0 +1,6 @@
+# SIMPLE v1.6 input demo
+ask user for name with "What is your name? "
+ask number for age with "How old are you? "
+show "Hello, " + name
+show "Next year you will be:"
+show age + 1
