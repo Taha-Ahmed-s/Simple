@@ -1,0 +1,125 @@
+{
+  "format": "SIMPLE_BYTECODE",
+  "version": 6,
+  "vm": "SIMPLE_STACK_VM",
+  "source_name": "maths.simple",
+  "instructions": [
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 10,
+      "line": 1
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 20,
+      "line": 1
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 30,
+      "line": 1
+    },
+    {
+      "opcode": "MAKE_LIST",
+      "operand": 3,
+      "line": 1
+    },
+    {
+      "opcode": "STORE",
+      "operand": "numbers",
+      "line": 1
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 40,
+      "line": 2
+    },
+    {
+      "opcode": "LIST_OPERATION",
+      "operand": {
+        "operation": "add",
+        "name": "numbers"
+      },
+      "line": 2
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 15,
+      "line": 3
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 1,
+      "line": 3
+    },
+    {
+      "opcode": "LIST_OPERATION",
+      "operand": {
+        "operation": "insert",
+        "name": "numbers"
+      },
+      "line": 3
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 20,
+      "line": 4
+    },
+    {
+      "opcode": "LIST_OPERATION",
+      "operand": {
+        "operation": "remove",
+        "name": "numbers"
+      },
+      "line": 4
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "numbers",
+      "line": 5
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 15,
+      "line": 5
+    },
+    {
+      "opcode": "BUILTIN",
+      "operand": {
+        "name": "contains",
+        "argc": 2
+      },
+      "line": 5
+    },
+    {
+      "opcode": "PRINT",
+      "line": 5
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "numbers",
+      "line": 6
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 15,
+      "line": 6
+    },
+    {
+      "opcode": "BUILTIN",
+      "operand": {
+        "name": "index_of",
+        "argc": 2
+      },
+      "line": 6
+    },
+    {
+      "opcode": "PRINT",
+      "line": 6
+    },
+    {
+      "opcode": "HALT"
+    }
+  ],
+  "source_path": "/workspaces/Simple/examples/maths.simple"
+}
