@@ -1,5 +1,15 @@
 # Changelog
 
+
+## SIMPLE v1.7.1
+- Numeric input supports inclusive `between MIN and MAX` limits.
+- Invalid numeric text is rejected and prompts again.
+- Values below or above the configured range are rejected and prompts again.
+- Range limits are checked for finite numeric values and valid ordering.
+- Native stack VM `INPUT` instruction supports bounded numeric input.
+- Expanded tests for inclusive boundaries and invalid range definitions.
+
+
 ## v1.7
 - Added inclusive numeric input ranges with `between MIN and MAX`.
 - Added retry behavior for invalid numeric input and out-of-range values.

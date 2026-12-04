@@ -1,5 +1,5 @@
 """
-SIMPLE v1.7 — interactive input with native VM support.
+SIMPLE v1.7.1 — interactive input with native VM support.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 

@@ -70,3 +70,57 @@ python3 -m unittest discover -s tests -v
 ## Test result
 
 The package's test suite was run locally: **41 tests passed**.
+
+# SIMPLE v1.7.1
+
+SIMPLE v1.7.1 focuses on numeric range validation with retry behavior.
+
+## Syntax
+
+```simple
+ask number for age between 1 and 120 with "Enter your age: "
+show age
+```
+
+The prompt repeats until the user enters a finite number within the inclusive range.
+Invalid numeric text, values below the minimum, and values above the maximum are
+rejected with a helpful message.
+
+Unbounded numeric input remains supported:
+
+```simple
+ask number for quantity with "Quantity: "
+```
+
+Text input remains supported:
+
+```simple
+ask user for name with "Name: "
+```
+
+## Run
+
+```bash
+python3 simple.py examples/bounded_input.simple
+```
+
+## Compile and run in the native stack VM
+
+```bash
+python3 simple.py compile examples/bounded_input.simple
+python3 simple.py run examples/bounded_input.sbc
+```
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+The package includes the existing regression suite and additional tests for inclusive
+boundaries, invalid ranges, non-numeric limits, and compiled-VM boundary handling.
+
+## Bytecode compatibility
+
+This source uses SIMPLE bytecode version 8. Recompile older `.simple` programs to
+create compatible `.sbc` files.

@@ -1,0 +1,9 @@
+# SIMPLE v1.7.1 — Numeric Range Validation
+# Invalid entries are rejected and the program asks again.
+
+show "Age registration"
+
+ask number for age between 1 and 120 with "Enter your age (1-120): "
+
+show "Accepted age:"
+show age

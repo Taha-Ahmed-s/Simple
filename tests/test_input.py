@@ -100,3 +100,40 @@ class InputFeatureTests(unittest.TestCase):
             with self.assertRaises(simple.SimpleError) as caught:
                 simple.load_bytecode(path)
             self.assertIn("bad INPUT operand", str(caught.exception))
+
+
+    def test_bounded_input_accepts_both_inclusive_boundaries(self):
+        for entered in ("1", "120"):
+            output = io.StringIO()
+            with patch("builtins.input", return_value=entered):
+                with contextlib.redirect_stdout(output):
+                    simple.run('ask number for age between 1 and 120 with "Age: "\nshow age\n')
+            self.assertTrue(output.getvalue().endswith(f"{entered}\n"))
+
+    def test_bounded_input_rejects_reversed_range(self):
+        output = io.StringIO()
+        with patch("builtins.input", return_value="5"):
+            with contextlib.redirect_stdout(output):
+                with self.assertRaises(simple.SimpleError) as caught:
+                    simple.run('ask number for age between 10 and 1 with "Age: "\n')
+        self.assertIn("cannot be greater", str(caught.exception))
+
+    def test_bounded_input_rejects_non_numeric_limit(self):
+        with patch("builtins.input", return_value="5"):
+            with self.assertRaises(simple.SimpleError) as caught:
+                simple.run('let low = "one"\nask number for age between low and 10 with "Age: "\n')
+        self.assertIn("minimum input limit", str(caught.exception))
+
+    def test_bounded_input_compiled_vm_accepts_boundary(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "boundary.simple"
+            path.write_text(
+                'ask number for age between 1 and 120 with "Age: "\nshow age\n',
+                encoding="utf-8",
+            )
+            bytecode_path = simple.Compiler().compile_file(path)
+            output = io.StringIO()
+            with patch("builtins.input", return_value="120"):
+                with contextlib.redirect_stdout(output):
+                    simple.run_bytecode(bytecode_path)
+            self.assertTrue(output.getvalue().endswith("120\n"))
