@@ -118,6 +118,15 @@
       "line": 6
     },
     {
+      "opcode": "LOAD",
+      "operand": "number",
+      "line": 7
+    },
+    {
+      "opcode": "PRINT",
+      "line": 7
+    },
+    {
       "opcode": "HALT"
     }
   ],

@@ -4,4 +4,4 @@ insert 15 at 1 in numbers
 remove 20 from numbers
 show contains(numbers, 15)
 show index_of(numbers, 15) 
-show number 
+show numbers 
