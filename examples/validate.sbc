@@ -1,0 +1,72 @@
+{
+  "format": "SIMPLE_BYTECODE",
+  "version": 8,
+  "vm": "SIMPLE_STACK_VM",
+  "source_name": "validate.simple",
+  "instructions": [
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "SIMPLE age checker",
+      "line": 1
+    },
+    {
+      "opcode": "PRINT",
+      "line": 1
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Enter your age: ",
+      "line": 2
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 1,
+      "line": 2
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 120,
+      "line": 2
+    },
+    {
+      "opcode": "INPUT",
+      "operand": {
+        "name": "age",
+        "kind": "number",
+        "bounded": true
+      },
+      "line": 2
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Your age is ",
+      "line": 3
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "age",
+      "line": 3
+    },
+    {
+      "opcode": "BUILTIN",
+      "operand": {
+        "name": "to_text",
+        "argc": 1
+      },
+      "line": 3
+    },
+    {
+      "opcode": "BINARY",
+      "operand": "+",
+      "line": 3
+    },
+    {
+      "opcode": "PRINT",
+      "line": 3
+    },
+    {
+      "opcode": "HALT"
+    }
+  ],
+  "source_path": "/workspaces/Simple/examples/validate.simple"
+}
