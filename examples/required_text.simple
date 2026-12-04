@@ -1,0 +1,4 @@
+# SIMPLE v1.7.2 - Required text input
+show "Registration"
+ask user for name required with "Enter your name: "
+show "Welcome, " + name

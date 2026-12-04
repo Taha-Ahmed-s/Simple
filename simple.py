@@ -1,5 +1,5 @@
 """
-SIMPLE v1.7.1 — interactive input with native VM support.
+SIMPLE v1.7.2 — interactive input with native VM support.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -154,7 +154,7 @@ class ChangeVariable: name: str; op: str; value: object
 @dataclass
 class Show: value: object
 @dataclass
-class Input: name: str; kind: str; prompt: object; minimum: object = None; maximum: object = None
+class Input: name: str; kind: str; prompt: object; minimum: object = None; maximum: object = None; required: bool = False
 @dataclass
 class If: condition: object; body: list; else_body: list
 @dataclass
@@ -378,6 +378,12 @@ class Parser:
         if for_word.value.lower() != "for":
             raise SimpleError(f"Line {for_word.line}: expected 'for' after input type.")
         name = self.expect("WORD", "expected a variable name after 'for'").value
+        required = False
+        if self.current().kind == "WORD" and self.current().value.lower() == "required":
+            required_token = self.advance()
+            if kind != "user":
+                raise SimpleError(f"Line {required_token.line}: 'required' can only be used with user text input.")
+            required = True
         minimum = maximum = None
         if self.current().kind == "WORD" and self.current().value.lower() == "between":
             between_word = self.advance()
@@ -392,7 +398,7 @@ class Parser:
         if with_word.value.lower() != "with":
             raise SimpleError(f"Line {with_word.line}: expected 'with' before the prompt.")
         prompt = self.expression()
-        return Input(name, kind, prompt, minimum, maximum)
+        return Input(name, kind, prompt, minimum, maximum, required)
 
     def show_statement(self):
         self.advance()
@@ -1062,11 +1068,20 @@ class Interpreter:
             owner.loop_depth = previous_loop_depth
 
     @staticmethod
-    def read_input(name, kind, prompt, minimum=None, maximum=None):
+    def read_input(name, kind, prompt, minimum=None, maximum=None, required=False):
         if not isinstance(prompt, str):
             raise SimpleError("The input prompt must be text.")
+        if not isinstance(required, bool):
+            raise SimpleError("The required input setting must be true or false.")
         if kind == "user":
-            return input(prompt)
+            while True:
+                value = input(prompt)
+                if required and not value.strip():
+                    print(f"{name.capitalize()} is required. Please enter a value.")
+                    continue
+                return value
+        if required:
+            raise SimpleError("Required text validation can only be used with user input.")
         if kind != "number":
             raise SimpleError(f"Invalid input type: {kind!r}.")
         bounded = minimum is not None or maximum is not None
@@ -1248,7 +1263,7 @@ class Interpreter:
             prompt = self.evaluate(statement.prompt)
             minimum = self.evaluate(statement.minimum) if statement.minimum is not None else None
             maximum = self.evaluate(statement.maximum) if statement.maximum is not None else None
-            value = self.read_input(statement.name, statement.kind, prompt, minimum, maximum)
+            value = self.read_input(statement.name, statement.kind, prompt, minimum, maximum, statement.required)
             self.check_declared_type(statement.name, value)
             self.variables[statement.name] = value
             self.variable_types.pop(statement.name, None)
@@ -1355,7 +1370,7 @@ class Interpreter:
 
 # SIMPLE portable bytecode compiler.
 BYTECODE_FORMAT = "SIMPLE_BYTECODE"
-BYTECODE_VERSION = 8
+BYTECODE_VERSION = 9
 
 
 def encode_node(value):
@@ -1493,7 +1508,7 @@ class Compiler:
             if bounded:
                 self.compile_expression(node.minimum)
                 self.compile_expression(node.maximum)
-            self.emit("INPUT", {"name": node.name, "kind": node.kind, "bounded": bounded})
+            self.emit("INPUT", {"name": node.name, "kind": node.kind, "bounded": bounded, "required": node.required})
         elif isinstance(node, ImportModule):
             self.emit("IMPORT_MODULE", {"name": node.name, "alias": node.alias})
         elif isinstance(node, SetVariable):
@@ -1698,7 +1713,9 @@ def load_bytecode(bytecode_path):
             if (not isinstance(operand, dict) or not isinstance(operand.get("name"), str)
                     or not operand["name"] or operand.get("kind") not in ("user", "number")
                     or ("bounded" in operand and not isinstance(operand.get("bounded"), bool))
-                    or (operand.get("bounded", False) and operand.get("kind") != "number")):
+                    or ("required" in operand and not isinstance(operand.get("required"), bool))
+                    or (operand.get("bounded", False) and operand.get("kind") != "number")
+                    or (operand.get("required", False) and operand.get("kind") != "user")):
                 raise SimpleError(f"Invalid bytecode: bad INPUT operand at instruction {index}.")
         if opcode in ("MAKE_LIST", "MAKE_DICT") and (not isinstance(operand, int) or isinstance(operand, bool) or operand < 0):
             raise SimpleError(f"Invalid bytecode: bad collection size at instruction {index}.")
@@ -1910,7 +1927,7 @@ class StackVirtualMachine:
                 else:
                     minimum = maximum = None
                 prompt = self.pop()
-                value = self.interpreter.read_input(arg["name"], arg["kind"], prompt, minimum, maximum)
+                value = self.interpreter.read_input(arg["name"], arg["kind"], prompt, minimum, maximum, arg.get("required", False))
                 self.interpreter.check_declared_type(arg["name"], value)
                 self.interpreter.variables[arg["name"]] = value
                 self.interpreter.variable_types.pop(arg["name"], None)

@@ -1,6 +1,17 @@
 # Changelog
 
 
+## SIMPLE v1.7.2
+
+- Added the Natural English `required` modifier for `ask user` input.
+- Empty and whitespace-only answers are rejected and retried.
+- Accepted text is preserved exactly; whitespace is checked only for emptiness.
+- Required text input works in both the interpreter and native stack VM.
+- Bytecode version increased to 9 for the expanded `INPUT` operand.
+- Bytecode validation rejects malformed required-input metadata and required numeric input.
+- Preserved optional text input and existing numeric range validation.
+
+
 ## SIMPLE v1.7.1
 - Numeric input supports inclusive `between MIN and MAX` limits.
 - Invalid numeric text is rejected and prompts again.

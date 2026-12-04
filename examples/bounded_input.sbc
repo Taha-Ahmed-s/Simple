@@ -1,0 +1,63 @@
+{
+  "format": "SIMPLE_BYTECODE",
+  "version": 8,
+  "vm": "SIMPLE_STACK_VM",
+  "source_name": "bounded_input.simple",
+  "instructions": [
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Age registration",
+      "line": 4
+    },
+    {
+      "opcode": "PRINT",
+      "line": 4
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Enter your age (1-120): ",
+      "line": 6
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 1,
+      "line": 6
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": 120,
+      "line": 6
+    },
+    {
+      "opcode": "INPUT",
+      "operand": {
+        "name": "age",
+        "kind": "number",
+        "bounded": true
+      },
+      "line": 6
+    },
+    {
+      "opcode": "PUSH_CONST",
+      "operand": "Accepted age:",
+      "line": 8
+    },
+    {
+      "opcode": "PRINT",
+      "line": 8
+    },
+    {
+      "opcode": "LOAD",
+      "operand": "age",
+      "line": 9
+    },
+    {
+      "opcode": "PRINT",
+      "line": 9
+    },
+    {
+      "opcode": "HALT"
+    }
+  ],
+  "source_path": "/workspaces/Simple/examples/bounded_input.simple"
+}

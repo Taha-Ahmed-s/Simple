@@ -124,3 +124,65 @@ boundaries, invalid ranges, non-numeric limits, and compiled-VM boundary handlin
 
 This source uses SIMPLE bytecode version 8. Recompile older `.simple` programs to
 create compatible `.sbc` files.
+
+# SIMPLE v1.7.2
+
+SIMPLE v1.7.2 adds required text input with retry behavior.
+
+## Required text input
+
+```simple
+ask user for name required with "Enter your name: "
+show "Welcome, " + name
+```
+
+The prompt repeats when the user enters an empty answer or only whitespace. The
+original text is preserved when a non-empty answer is accepted; validation checks
+`strip()` only to determine whether the answer is blank.
+
+## Other input remains supported
+
+Numeric input with an inclusive range:
+
+```simple
+ask number for age between 1 and 120 with "Enter your age: "
+show age
+```
+
+Optional text input (which still accepts an empty answer):
+
+```simple
+ask user for nickname with "Nickname (optional): "
+```
+
+Unbounded numeric input:
+
+```simple
+ask number for quantity with "Quantity: "
+```
+
+`required` is currently supported only for `user` text input.
+
+## Run
+
+```bash
+python3 simple.py examples/required_text.simple
+```
+
+## Compile and run in the native stack VM
+
+```bash
+python3 simple.py compile examples/required_text.simple
+python3 simple.py run examples/required_text.sbc
+```
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## Bytecode compatibility
+
+This source uses SIMPLE bytecode version 9. Recompile older `.simple` programs
+to create compatible `.sbc` files.

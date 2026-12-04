@@ -77,7 +77,7 @@ class InputFeatureTests(unittest.TestCase):
             program = json.loads(Path(bytecode_path).read_text(encoding="utf-8"))
             input_instruction = next(i for i in program["instructions"] if i["opcode"] == "INPUT")
             self.assertEqual(input_instruction["operand"], {
-                "name": "age", "kind": "number", "bounded": True
+                "name": "age", "kind": "number", "bounded": True, "required": False
             })
             output = io.StringIO()
             with patch("builtins.input", side_effect=["bad", "121", "45"]):
@@ -92,7 +92,7 @@ class InputFeatureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad.sbc"
             path.write_text(json.dumps({
-                "format": "SIMPLE_BYTECODE", "version": 8, "vm": "SIMPLE_STACK_VM",
+                "format": "SIMPLE_BYTECODE", "version": 9, "vm": "SIMPLE_STACK_VM",
                 "instructions": [{"opcode": "INPUT", "operand": {
                     "name": "age", "kind": "number", "bounded": "yes"
                 }}],
@@ -137,3 +137,75 @@ class InputFeatureTests(unittest.TestCase):
                 with contextlib.redirect_stdout(output):
                     simple.run_bytecode(bytecode_path)
             self.assertTrue(output.getvalue().endswith("120\n"))
+
+
+    def test_parser_builds_required_user_input_node(self):
+        node = simple.Parser(simple.Lexer().tokenize(
+            'ask user for name required with "Name: "\n'
+        )).parse()[0]
+        self.assertIsInstance(node, simple.Input)
+        self.assertTrue(node.required)
+
+    def test_required_text_retries_empty_and_whitespace(self):
+        output = io.StringIO()
+        with patch("builtins.input", side_effect=["", "   ", "Ada"]):
+            with contextlib.redirect_stdout(output):
+                simple.run('ask user for name required with "Name: "\nshow name\n')
+        self.assertEqual(output.getvalue().count("is required"), 2)
+        self.assertTrue(output.getvalue().endswith("Ada\n"))
+
+    def test_required_text_compiled_vm_retries_blank(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "required.simple"
+            path.write_text(
+                'ask user for name required with "Name: "\nshow name\n',
+                encoding="utf-8",
+            )
+            bytecode_path = simple.Compiler().compile_file(path)
+            import json
+            program = json.loads(Path(bytecode_path).read_text(encoding="utf-8"))
+            operand = next(i["operand"] for i in program["instructions"] if i["opcode"] == "INPUT")
+            self.assertEqual(operand, {
+                "name": "name", "kind": "user", "bounded": False, "required": True
+            })
+            output = io.StringIO()
+            with patch("builtins.input", side_effect=["  ", "Grace"]):
+                with contextlib.redirect_stdout(output):
+                    simple.run_bytecode(bytecode_path)
+            self.assertIn("is required", output.getvalue())
+            self.assertTrue(output.getvalue().endswith("Grace\n"))
+
+    def test_optional_text_input_still_accepts_empty_answer(self):
+        output = io.StringIO()
+        with patch("builtins.input", return_value=""):
+            with contextlib.redirect_stdout(output):
+                simple.run('ask user for nickname with "Nickname: "\nshow nickname\n')
+        self.assertEqual(output.getvalue(), "\n")
+
+    def test_required_text_preserves_entered_whitespace(self):
+        output = io.StringIO()
+        with patch("builtins.input", return_value="  Ada  "):
+            with contextlib.redirect_stdout(output):
+                simple.run('ask user for name required with "Name: "\nshow name\n')
+        self.assertEqual(output.getvalue(), "  Ada  \n")
+
+    def test_required_rejected_for_numeric_input(self):
+        with self.assertRaises(simple.SimpleError) as caught:
+            simple.Parser(simple.Lexer().tokenize(
+                'ask number for age required with "Age: "\n'
+            )).parse()
+        self.assertIn("only be used with user", str(caught.exception))
+
+    def test_bytecode_validator_rejects_required_number_input(self):
+        import json
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "bad_required.sbc"
+            path.write_text(json.dumps({
+                "format": "SIMPLE_BYTECODE", "version": 9, "vm": "SIMPLE_STACK_VM",
+                "instructions": [{"opcode": "INPUT", "operand": {
+                    "name": "age", "kind": "number", "required": True
+                }}],
+            }), encoding="utf-8")
+            with self.assertRaises(simple.SimpleError) as caught:
+                simple.load_bytecode(path)
+            self.assertIn("bad INPUT operand", str(caught.exception))
