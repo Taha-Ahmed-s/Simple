@@ -1,6 +1,6 @@
 {
   "format": "SIMPLE_BYTECODE",
-  "version": 6,
+  "version": 7,
   "vm": "SIMPLE_STACK_VM",
   "source_name": "demo.simple",
   "instructions": [

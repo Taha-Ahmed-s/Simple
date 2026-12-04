@@ -1,0 +1,55 @@
+# SIMPLE v1.6 - interactive mini storefront
+
+define function show_products():
+    show ""
+    show "========== SIMPLE STORE =========="
+    show "1. Notebook       - $5"
+    show "2. Pen            - $2"
+    show "3. Backpack       - $25"
+    show "4. Water bottle   - $10"
+    show "5. Headphones     - $30"
+    show "=================================="
+end function
+
+show "Welcome to SIMPLE Store!"
+call show_products()
+ask number for choice with "Choose a product (1-5): "
+
+set product to ""
+set price to 0
+
+if choice == 1:
+    set product to "Notebook"
+    set price to 5
+else if choice == 2:
+    set product to "Pen"
+    set price to 2
+else if choice == 3:
+    set product to "Backpack"
+    set price to 25
+else if choice == 4:
+    set product to "Water bottle"
+    set price to 10
+else if choice == 5:
+    set product to "Headphones"
+    set price to 30
+else:
+    show "Sorry, that product number is not available."
+end if
+
+if price > 0:
+    ask number for quantity with "How many would you like? "
+    if quantity > 0:
+        set total to price * quantity
+        show ""
+        show "========== YOUR RECEIPT =========="
+        show "Product: " + product
+        show "Quantity: " + to_text(quantity)
+        show "Unit price: $" + to_text(price)
+        show "Total: $" + to_text(total)
+        show "Thank you for shopping with us!"
+        show "=================================="
+    else:
+        show "Quantity must be greater than zero."
+    end if
+end if
