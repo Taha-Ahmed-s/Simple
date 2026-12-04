@@ -92,7 +92,7 @@ class InputFeatureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad.sbc"
             path.write_text(json.dumps({
-                "format": "SIMPLE_BYTECODE", "version": 9, "vm": "SIMPLE_STACK_VM",
+                "format": "SIMPLE_BYTECODE", "version": 10, "vm": "SIMPLE_STACK_VM",
                 "instructions": [{"opcode": "INPUT", "operand": {
                     "name": "age", "kind": "number", "bounded": "yes"
                 }}],
@@ -201,7 +201,7 @@ class InputFeatureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad_required.sbc"
             path.write_text(json.dumps({
-                "format": "SIMPLE_BYTECODE", "version": 9, "vm": "SIMPLE_STACK_VM",
+                "format": "SIMPLE_BYTECODE", "version": 10, "vm": "SIMPLE_STACK_VM",
                 "instructions": [{"opcode": "INPUT", "operand": {
                     "name": "age", "kind": "number", "required": True
                 }}],
@@ -209,3 +209,79 @@ class InputFeatureTests(unittest.TestCase):
             with self.assertRaises(simple.SimpleError) as caught:
                 simple.load_bytecode(path)
             self.assertIn("bad INPUT operand", str(caught.exception))
+
+    def test_parser_builds_choice_input_node(self):
+        node = simple.Parser(simple.Lexer().tokenize(
+            'ask choice for payment from ["Cash", "Card"] with "Payment: "\n'
+        )).parse()[0]
+        self.assertIsInstance(node, simple.Input)
+        self.assertEqual(node.kind, "choice")
+        self.assertEqual([item.value for item in node.choices.items], ["Cash", "Card"])
+
+    def test_choice_input_displays_menu_and_returns_selected_text(self):
+        output = io.StringIO()
+        with patch("builtins.input", return_value="2"):
+            with contextlib.redirect_stdout(output):
+                simple.run('ask choice for payment from ["Cash", "Card", "Bank Transfer"] with "Choose: "\nshow payment\n')
+        self.assertIn("1. Cash", output.getvalue())
+        self.assertIn("2. Card", output.getvalue())
+        self.assertIn("3. Bank Transfer", output.getvalue())
+        self.assertTrue(output.getvalue().endswith("Card\n"))
+
+    def test_choice_input_retries_invalid_text_and_out_of_range_number(self):
+        output = io.StringIO()
+        with patch("builtins.input", side_effect=["Card", "0", "4", "3"]):
+            with contextlib.redirect_stdout(output):
+                simple.run('ask choice for payment from ["Cash", "Card", "Bank Transfer"] with "Choose: "\nshow payment\n')
+        self.assertEqual(output.getvalue().count("Invalid choice"), 3)
+        self.assertTrue(output.getvalue().endswith("Bank Transfer\n"))
+        self.assertGreaterEqual(output.getvalue().count("1. Cash"), 4)
+
+    def test_compiled_vm_supports_choice_input_and_retries(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "choice.simple"
+            path.write_text(
+                'ask choice for payment from ["Cash", "Card"] with "Choose: "\nshow payment\n',
+                encoding="utf-8",
+            )
+            bytecode_path = simple.Compiler().compile_file(path)
+            import json
+            program = json.loads(Path(bytecode_path).read_text(encoding="utf-8"))
+            operand = next(i["operand"] for i in program["instructions"] if i["opcode"] == "INPUT")
+            self.assertEqual(operand, {
+                "name": "payment", "kind": "choice", "bounded": False,
+                "required": False, "choice": True,
+            })
+            output = io.StringIO()
+            with patch("builtins.input", side_effect=["9", "2"]):
+                with contextlib.redirect_stdout(output):
+                    simple.run_bytecode(bytecode_path)
+            self.assertIn("Invalid choice", output.getvalue())
+            self.assertTrue(output.getvalue().endswith("Card\n"))
+
+    def test_choice_input_rejects_empty_options(self):
+        with patch("builtins.input", return_value="1"):
+            with self.assertRaises(simple.SimpleError) as caught:
+                simple.run('ask choice for payment from [] with "Choose: "\n')
+        self.assertIn("non-empty list", str(caught.exception))
+
+    def test_choice_input_rejects_non_text_options(self):
+        with patch("builtins.input", return_value="1"):
+            with self.assertRaises(simple.SimpleError) as caught:
+                simple.run('ask choice for payment from ["Cash", 2] with "Choose: "\n')
+        self.assertIn("non-empty text", str(caught.exception))
+
+    def test_bytecode_validator_rejects_choice_flag_mismatch(self):
+        import json
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "bad_choice.sbc"
+            path.write_text(json.dumps({
+                "format": "SIMPLE_BYTECODE", "version": 10, "vm": "SIMPLE_STACK_VM",
+                "instructions": [{"opcode": "INPUT", "operand": {
+                    "name": "payment", "kind": "user", "choice": True
+                }}],
+            }), encoding="utf-8")
+            with self.assertRaises(simple.SimpleError) as caught:
+                simple.load_bytecode(path)
+            self.assertIn("bad INPUT operand", str(caught.exception))
+

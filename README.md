@@ -186,3 +186,64 @@ python3 -m unittest discover -s tests -v
 
 This source uses SIMPLE bytecode version 9. Recompile older `.simple` programs
 to create compatible `.sbc` files.
+
+# SIMPLE v1.7.3
+
+SIMPLE v1.7.3 adds Natural English choice-based input, while preserving required text input and numeric range validation.
+
+## Choice-based input
+
+```simple
+show "Payment"
+ask choice for payment_method from ["Cash", "Card", "Bank Transfer"] with "Choose payment method: "
+show "Selected: " + payment_method
+```
+
+SIMPLE displays a numbered menu. Enter the number for the desired option. The variable receives the selected option's text. Invalid input is rejected and the menu is displayed again.
+
+Choices must be a non-empty list of non-empty text values.
+
+## Existing input features
+
+Required text:
+
+```simple
+ask user for name required with "Enter your name: "
+show "Welcome, " + name
+```
+
+Bounded numeric input:
+
+```simple
+ask number for age between 1 and 120 with "Enter your age: "
+show age
+```
+
+Optional text input:
+
+```simple
+ask user for nickname with "Nickname (optional): "
+```
+
+## Run
+
+```bash
+python3 simple.py examples/choice_input.simple
+```
+
+## Compile and run in the native stack VM
+
+```bash
+python3 simple.py compile examples/choice_input.simple
+python3 simple.py run examples/choice_input.sbc
+```
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## Bytecode compatibility
+
+This source uses SIMPLE bytecode version 10. Recompile older `.simple` programs to create compatible `.sbc` files.

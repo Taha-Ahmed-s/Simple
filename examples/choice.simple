@@ -1,0 +1,4 @@
+# SIMPLE v1.7.3 - Choice-based input
+show "Payment"
+ask choice for payment_method from ["Cash", "Card", "Bank Transfer"] with "Choose payment method: "
+show "Selected: " + payment_method

@@ -1,5 +1,5 @@
 """
-SIMPLE v1.7.2 — interactive input with native VM support.
+SIMPLE v1.7.3 — interactive input with native VM support.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -154,7 +154,7 @@ class ChangeVariable: name: str; op: str; value: object
 @dataclass
 class Show: value: object
 @dataclass
-class Input: name: str; kind: str; prompt: object; minimum: object = None; maximum: object = None; required: bool = False
+class Input: name: str; kind: str; prompt: object; minimum: object = None; maximum: object = None; required: bool = False; choices: object = None
 @dataclass
 class If: condition: object; body: list; else_body: list
 @dataclass
@@ -369,16 +369,28 @@ class Parser:
         # ask user for name with "Your name: "
         # ask number for age with "Your age: "
         # ask number for age between 1 and 120 with "Your age: "
+        # ask choice for payment from ["Cash", "Card"] with "Payment: "
         self.advance()  # ask
-        kind_token = self.expect("WORD", "expected 'user' or 'number' after 'ask'")
+        kind_token = self.expect("WORD", "expected 'user', 'number', or 'choice' after 'ask'")
         kind = kind_token.value.lower()
-        if kind not in ("user", "number"):
-            raise SimpleError(f"Line {kind_token.line}: after 'ask', use 'user' or 'number'.")
+        if kind not in ("user", "number", "choice"):
+            raise SimpleError(f"Line {kind_token.line}: after 'ask', use 'user', 'number', or 'choice'.")
         for_word = self.expect("WORD", "expected 'for' after input type")
         if for_word.value.lower() != "for":
             raise SimpleError(f"Line {for_word.line}: expected 'for' after input type.")
         name = self.expect("WORD", "expected a variable name after 'for'").value
         required = False
+        choices = None
+        if kind == "choice":
+            from_word = self.expect("WORD", "expected 'from' and a list of choices")
+            if from_word.value.lower() != "from":
+                raise SimpleError(f"Line {from_word.line}: expected 'from' before the choices.")
+            choices = self.expression()
+            with_word = self.expect("WORD", "expected 'with' before the prompt")
+            if with_word.value.lower() != "with":
+                raise SimpleError(f"Line {with_word.line}: expected 'with' before the prompt.")
+            prompt = self.expression()
+            return Input(name, kind, prompt, choices=choices)
         if self.current().kind == "WORD" and self.current().value.lower() == "required":
             required_token = self.advance()
             if kind != "user":
@@ -1068,7 +1080,7 @@ class Interpreter:
             owner.loop_depth = previous_loop_depth
 
     @staticmethod
-    def read_input(name, kind, prompt, minimum=None, maximum=None, required=False):
+    def read_input(name, kind, prompt, minimum=None, maximum=None, required=False, choices=None):
         if not isinstance(prompt, str):
             raise SimpleError("The input prompt must be text.")
         if not isinstance(required, bool):
@@ -1080,6 +1092,24 @@ class Interpreter:
                     print(f"{name.capitalize()} is required. Please enter a value.")
                     continue
                 return value
+        if kind == "choice":
+            if required:
+                raise SimpleError("Required text validation cannot be combined with choice input.")
+            if not isinstance(choices, list) or not choices:
+                raise SimpleError(f"Choices for {name!r} must be a non-empty list.")
+            if not all(isinstance(option, str) and option.strip() for option in choices):
+                raise SimpleError(f"Every choice for {name!r} must be non-empty text.")
+            while True:
+                for index, option in enumerate(choices, 1):
+                    print(f"{index}. {option}")
+                raw = input(prompt).strip()
+                try:
+                    selected = int(raw)
+                except ValueError:
+                    selected = 0
+                if raw and raw.isdigit() and 1 <= selected <= len(choices):
+                    return choices[selected - 1]
+                print(f"Invalid choice for {name!r}. Please enter a number from 1 to {len(choices)}.")
         if required:
             raise SimpleError("Required text validation can only be used with user input.")
         if kind != "number":
@@ -1263,7 +1293,8 @@ class Interpreter:
             prompt = self.evaluate(statement.prompt)
             minimum = self.evaluate(statement.minimum) if statement.minimum is not None else None
             maximum = self.evaluate(statement.maximum) if statement.maximum is not None else None
-            value = self.read_input(statement.name, statement.kind, prompt, minimum, maximum, statement.required)
+            choices = self.evaluate(statement.choices) if statement.choices is not None else None
+            value = self.read_input(statement.name, statement.kind, prompt, minimum, maximum, statement.required, choices)
             self.check_declared_type(statement.name, value)
             self.variables[statement.name] = value
             self.variable_types.pop(statement.name, None)
@@ -1370,7 +1401,7 @@ class Interpreter:
 
 # SIMPLE portable bytecode compiler.
 BYTECODE_FORMAT = "SIMPLE_BYTECODE"
-BYTECODE_VERSION = 9
+BYTECODE_VERSION = 10
 
 
 def encode_node(value):
@@ -1508,7 +1539,12 @@ class Compiler:
             if bounded:
                 self.compile_expression(node.minimum)
                 self.compile_expression(node.maximum)
-            self.emit("INPUT", {"name": node.name, "kind": node.kind, "bounded": bounded, "required": node.required})
+            if node.kind == "choice":
+                self.compile_expression(node.choices)
+            operand = {"name": node.name, "kind": node.kind, "bounded": bounded, "required": node.required}
+            if node.kind == "choice":
+                operand["choice"] = True
+            self.emit("INPUT", operand)
         elif isinstance(node, ImportModule):
             self.emit("IMPORT_MODULE", {"name": node.name, "alias": node.alias})
         elif isinstance(node, SetVariable):
@@ -1711,11 +1747,13 @@ def load_bytecode(bytecode_path):
             raise SimpleError(f"Invalid bytecode: bad name operand at instruction {index}.")
         if opcode == "INPUT":
             if (not isinstance(operand, dict) or not isinstance(operand.get("name"), str)
-                    or not operand["name"] or operand.get("kind") not in ("user", "number")
+                    or not operand["name"] or operand.get("kind") not in ("user", "number", "choice")
                     or ("bounded" in operand and not isinstance(operand.get("bounded"), bool))
                     or ("required" in operand and not isinstance(operand.get("required"), bool))
+                    or ("choice" in operand and not isinstance(operand.get("choice"), bool))
                     or (operand.get("bounded", False) and operand.get("kind") != "number")
-                    or (operand.get("required", False) and operand.get("kind") != "user")):
+                    or (operand.get("required", False) and operand.get("kind") != "user")
+                    or (operand.get("choice", False) != (operand.get("kind") == "choice"))):
                 raise SimpleError(f"Invalid bytecode: bad INPUT operand at instruction {index}.")
         if opcode in ("MAKE_LIST", "MAKE_DICT") and (not isinstance(operand, int) or isinstance(operand, bool) or operand < 0):
             raise SimpleError(f"Invalid bytecode: bad collection size at instruction {index}.")
@@ -1921,13 +1959,18 @@ class StackVirtualMachine:
             elif op == "PRINT":
                 print(self.pop())
             elif op == "INPUT":
-                if arg.get("bounded", False):
+                if arg.get("choice", False):
+                    choices = self.pop()
+                    minimum = maximum = None
+                elif arg.get("bounded", False):
+                    choices = None
                     maximum = self.pop()
                     minimum = self.pop()
                 else:
                     minimum = maximum = None
+                    choices = None
                 prompt = self.pop()
-                value = self.interpreter.read_input(arg["name"], arg["kind"], prompt, minimum, maximum, arg.get("required", False))
+                value = self.interpreter.read_input(arg["name"], arg["kind"], prompt, minimum, maximum, arg.get("required", False), choices)
                 self.interpreter.check_declared_type(arg["name"], value)
                 self.interpreter.variables[arg["name"]] = value
                 self.interpreter.variable_types.pop(arg["name"], None)

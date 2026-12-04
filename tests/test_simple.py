@@ -212,13 +212,13 @@ show nums
             self.run_source("show 1\nshow missing\n", self.work / "main.simple")
         self.assertIn("main.simple:2", str(caught.exception))
 
-    def test_bytecode_version_nine(self):
+    def test_bytecode_version_ten(self):
         source_file = self.work / "simple_program.simple"
         source_file.write_text("show 1\n", encoding="utf-8")
         simple.Compiler().compile_file(source_file)
         import json
         program = json.loads(source_file.with_suffix(".sbc").read_text(encoding="utf-8"))
-        self.assertEqual(program["version"], 9)
+        self.assertEqual(program["version"], 10)
         self.assertEqual(program["source_path"], str(source_file.resolve()))
 
     def test_native_collection_and_builtin_opcodes(self):
@@ -278,7 +278,7 @@ show values(record)
         import json
         filename = self.work / "bad.sbc"
         filename.write_text(json.dumps({
-            "format": "SIMPLE_BYTECODE", "version": 9, "vm": "SIMPLE_STACK_VM",
+            "format": "SIMPLE_BYTECODE", "version": 10, "vm": "SIMPLE_STACK_VM",
             "instructions": [{"opcode": "RUN_ARBITRARY_CODE"}],
         }), encoding="utf-8")
         with self.assertRaises(simple.SimpleError) as caught:
@@ -289,7 +289,7 @@ show values(record)
         import json
         filename = self.work / "bad_jump.sbc"
         filename.write_text(json.dumps({
-            "format": "SIMPLE_BYTECODE", "version": 9, "vm": "SIMPLE_STACK_VM",
+            "format": "SIMPLE_BYTECODE", "version": 10, "vm": "SIMPLE_STACK_VM",
             "instructions": [{"opcode": "JUMP", "operand": 99}],
         }), encoding="utf-8")
         with self.assertRaises(simple.SimpleError) as caught:
@@ -305,7 +305,7 @@ show values(record)
             ["python3", str(ROOT / "simple.py"), "disassemble", str(bytecode)],
             capture_output=True, text=True, check=True,
         )
-        self.assertIn("SIMPLE bytecode v9", result.stdout)
+        self.assertIn("SIMPLE bytecode v10", result.stdout)
         self.assertIn("PUSH_CONST 7", result.stdout)
         self.assertIn("PRINT", result.stdout)
 

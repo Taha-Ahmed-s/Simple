@@ -1,6 +1,18 @@
 # Changelog
 
 
+## SIMPLE v1.7.3
+
+- Added Natural English choice input: `ask choice for NAME from [OPTIONS] with PROMPT`.
+- Displays options as a numbered menu.
+- Returns the selected option's text, not its numeric position.
+- Rejects invalid input and redisplays the menu until a valid selection is made.
+- Validates that choices are a non-empty list of non-empty text values.
+- Added native stack VM support for choice input.
+- Increased bytecode version from 9 to 10 and validated choice metadata.
+- Preserved required text input and bounded numeric input.
+
+
 ## SIMPLE v1.7.2
 
 - Added the Natural English `required` modifier for `ask user` input.
