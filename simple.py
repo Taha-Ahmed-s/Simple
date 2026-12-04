@@ -1,5 +1,5 @@
 """
-SIMPLE v1.5 — expanded native VM instructions, bytecode validation, and disassembly.
+SIMPLE v1.6 — interactive input with native VM support.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -153,6 +153,8 @@ class ChangeVariable: name: str; op: str; value: object
 @dataclass
 class Show: value: object
 @dataclass
+class Input: name: str; kind: str; prompt: object
+@dataclass
 class If: condition: object; body: list; else_body: list
 @dataclass
 class RepeatUntil: condition: object; body: list
@@ -272,6 +274,8 @@ class Parser:
                 return self.change_statement("decrease")
             if word == "show":
                 return self.show_statement()
+            if word == "ask":
+                return self.input_statement()
             if word == "if":
                 return self.if_statement()
             if word == "repeat":
@@ -358,6 +362,24 @@ class Parser:
             raise SimpleError(f"Line {self.current().line}: expected 'by'.")
         amount = self.expression()
         return ChangeVariable(name, "+" if direction == "increase" else "-", amount)
+
+    def input_statement(self):
+        # Natural-English input: ask user for name with "Your name: "
+        # Numeric input:        ask number for age with "Your age: "
+        self.advance()  # ask
+        kind_token = self.expect("WORD", "expected 'user' or 'number' after 'ask'")
+        kind = kind_token.value.lower()
+        if kind not in ("user", "number"):
+            raise SimpleError(f"Line {kind_token.line}: after 'ask', use 'user' or 'number'.")
+        for_word = self.expect("WORD", "expected 'for' after input type")
+        if for_word.value.lower() != "for":
+            raise SimpleError(f"Line {for_word.line}: expected 'for' after input type.")
+        name = self.expect("WORD", "expected a variable name after 'for'").value
+        with_word = self.expect("WORD", "expected 'with' before the prompt")
+        if with_word.value.lower() != "with":
+            raise SimpleError(f"Line {with_word.line}: expected 'with' before the prompt.")
+        prompt = self.expression()
+        return Input(name, kind, prompt)
 
     def show_statement(self):
         self.advance()
@@ -1026,6 +1048,23 @@ class Interpreter:
             owner.variable_types = previous_types
             owner.loop_depth = previous_loop_depth
 
+    @staticmethod
+    def read_input(name, kind, prompt):
+        if not isinstance(prompt, str):
+            raise SimpleError("The input prompt must be text.")
+        raw = input(prompt)
+        if kind == "user":
+            return raw
+        if kind == "number":
+            text = raw.strip()
+            try:
+                # Preserve whole numbers as integers; otherwise accept decimals.
+                number = float(text)
+            except ValueError:
+                raise SimpleError(f"Invalid number for {name!r}: {raw!r}. Please enter a number.")
+            return int(number) if number.is_integer() else number
+        raise SimpleError(f"Invalid input type: {kind!r}.")
+
     def execute_block(self, statements):
         for statement in statements:
             try:
@@ -1171,6 +1210,12 @@ class Interpreter:
             self.variables[statement.name] = updated
         elif isinstance(statement, Show):
             print(self.evaluate(statement.value))
+        elif isinstance(statement, Input):
+            prompt = self.evaluate(statement.prompt)
+            value = self.read_input(statement.name, statement.kind, prompt)
+            self.check_declared_type(statement.name, value)
+            self.variables[statement.name] = value
+            self.variable_types.pop(statement.name, None)
         elif isinstance(statement, If):
             if self.evaluate(statement.condition):
                 self.execute_block(statement.body)
@@ -1274,7 +1319,7 @@ class Interpreter:
 
 # SIMPLE portable bytecode compiler.
 BYTECODE_FORMAT = "SIMPLE_BYTECODE"
-BYTECODE_VERSION = 6
+BYTECODE_VERSION = 7
 
 
 def encode_node(value):
@@ -1318,7 +1363,7 @@ AST_NODE_TYPES = {
     cls.__name__: cls
     for cls in (
         Number, String, Boolean, Variable, ListLiteral, Unary, Binary,
-        SetVariable, CreateVariable, ChangeVariable, Show, If, RepeatUntil,
+        SetVariable, CreateVariable, ChangeVariable, Show, Input, If, RepeatUntil,
         While, ForEach, ListOperation, Length, DictionaryLiteral, Index,
         SetIndex, BuiltinCall, ReadFile, WriteFile, ImportModule, ModuleMember,
         MethodCall, ExpressionStatement, TryExcept,
@@ -1406,6 +1451,9 @@ class Compiler:
         if isinstance(node, Show):
             self.compile_expression(node.value)
             self.emit("PRINT")
+        elif isinstance(node, Input):
+            self.compile_expression(node.prompt)
+            self.emit("INPUT", {"name": node.name, "kind": node.kind})
         elif isinstance(node, ImportModule):
             self.emit("IMPORT_MODULE", {"name": node.name, "alias": node.alias})
         elif isinstance(node, SetVariable):
@@ -1564,7 +1612,7 @@ def load_bytecode(bytecode_path):
         "HALT", "PUSH_CONST", "IMPORT_MODULE", "GET_MEMBER", "LOAD", "STORE",
         "DECLARE", "UNARY", "BINARY", "MAKE_LIST", "MAKE_DICT", "INDEX",
         "SET_INDEX", "LIST_OPERATION", "METHOD_CALL", "BUILTIN", "POP", "LENGTH",
-        "PRINT", "JUMP", "JUMP_IF_FALSE", "ITER_START", "ITER_NEXT", "ITER_STOP",
+        "PRINT", "INPUT", "JUMP", "JUMP_IF_FALSE", "ITER_START", "ITER_NEXT", "ITER_STOP",
         "DEFINE_FUNCTION", "CALL", "RETURN", "EVAL_AST", "EXECUTE_AST",
     }
 
@@ -1606,6 +1654,10 @@ def load_bytecode(bytecode_path):
                 raise SimpleError(f"Invalid bytecode: bad module import at instruction {index}.")
         if opcode in ("LOAD", "STORE", "SET_INDEX", "GET_MEMBER") and not isinstance(operand, str):
             raise SimpleError(f"Invalid bytecode: bad name operand at instruction {index}.")
+        if opcode == "INPUT":
+            if (not isinstance(operand, dict) or not isinstance(operand.get("name"), str)
+                    or not operand["name"] or operand.get("kind") not in ("user", "number")):
+                raise SimpleError(f"Invalid bytecode: bad INPUT operand at instruction {index}.")
         if opcode in ("MAKE_LIST", "MAKE_DICT") and (not isinstance(operand, int) or isinstance(operand, bool) or operand < 0):
             raise SimpleError(f"Invalid bytecode: bad collection size at instruction {index}.")
     return instructions
@@ -1809,6 +1861,12 @@ class StackVirtualMachine:
                 self.stack.append(len(value))
             elif op == "PRINT":
                 print(self.pop())
+            elif op == "INPUT":
+                prompt = self.pop()
+                value = self.interpreter.read_input(arg["name"], arg["kind"], prompt)
+                self.interpreter.check_declared_type(arg["name"], value)
+                self.interpreter.variables[arg["name"]] = value
+                self.interpreter.variable_types.pop(arg["name"], None)
             elif op == "JUMP":
                 self.ip = int(arg)
             elif op == "JUMP_IF_FALSE":

@@ -119,7 +119,7 @@
     },
     {
       "opcode": "LOAD",
-      "operand": "number",
+      "operand": "numbers",
       "line": 7
     },
     {

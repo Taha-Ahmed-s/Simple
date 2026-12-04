@@ -1,5 +1,16 @@
 # Changelog
 
+## SIMPLE v1.6
+- Added `ask user for name with "..."` for text input.
+- Added `ask number for age with "..."` for numeric input.
+- Added validation for prompt type and numeric input; whole numbers remain integers.
+- Added interpreter execution for input statements.
+- Added native `INPUT` stack-VM instruction.
+- Added bytecode operand validation for `INPUT`.
+- Bumped bytecode format version from 6 to 7.
+- Added input demo and interactive storefront example.
+
+
 ## SIMPLE v1.5
 
 - Added native VM instructions for dictionary index assignment (`SET_INDEX`).
