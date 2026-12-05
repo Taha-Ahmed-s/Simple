@@ -9,6 +9,7 @@ ask number for attempts using valid_attempts with "Choose attempts (1-3): " othe
 let current = 0
 do:
     increase current by 1
-    show "Attempt " + current
+    show "Attempt " 
+    show current
 while current < attempts
 end do
