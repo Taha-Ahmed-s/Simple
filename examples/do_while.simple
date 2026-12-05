@@ -1,0 +1,9 @@
+# SIMPLE v1.7.4 do-while example
+
+let count = 0
+
+do:
+    increase count by 1
+    show count
+while count < 5
+end do

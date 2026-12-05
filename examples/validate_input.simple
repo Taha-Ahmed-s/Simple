@@ -1,0 +1,15 @@
+# SIMPLE v1.7.4 reusable validation example
+
+define validation valid_age(value):
+    return value >= 18 and value <= 120
+end validation
+
+ask number for age using valid_age with "Enter your age: " otherwise show "Age must be between 18 and 120."
+show "Accepted age: " + age
+
+define validation valid_username(value):
+    return length(value) >= 3
+end validation
+
+ask user for username required using valid_username with "Enter username: " otherwise show "Username must contain at least 3 characters."
+show "Welcome, " + username

@@ -92,7 +92,7 @@ class InputFeatureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad.sbc"
             path.write_text(json.dumps({
-                "format": "SIMPLE_BYTECODE", "version": 10, "vm": "SIMPLE_STACK_VM",
+                "format": "SIMPLE_BYTECODE", "version": 11, "vm": "SIMPLE_STACK_VM",
                 "instructions": [{"opcode": "INPUT", "operand": {
                     "name": "age", "kind": "number", "bounded": "yes"
                 }}],
@@ -201,7 +201,7 @@ class InputFeatureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad_required.sbc"
             path.write_text(json.dumps({
-                "format": "SIMPLE_BYTECODE", "version": 10, "vm": "SIMPLE_STACK_VM",
+                "format": "SIMPLE_BYTECODE", "version": 11, "vm": "SIMPLE_STACK_VM",
                 "instructions": [{"opcode": "INPUT", "operand": {
                     "name": "age", "kind": "number", "required": True
                 }}],
@@ -276,7 +276,7 @@ class InputFeatureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad_choice.sbc"
             path.write_text(json.dumps({
-                "format": "SIMPLE_BYTECODE", "version": 10, "vm": "SIMPLE_STACK_VM",
+                "format": "SIMPLE_BYTECODE", "version": 11, "vm": "SIMPLE_STACK_VM",
                 "instructions": [{"opcode": "INPUT", "operand": {
                     "name": "payment", "kind": "user", "choice": True
                 }}],
@@ -285,3 +285,77 @@ class InputFeatureTests(unittest.TestCase):
                 simple.load_bytecode(path)
             self.assertIn("bad INPUT operand", str(caught.exception))
 
+
+    def test_validation_function_retries_until_true(self):
+        source = '''define validation valid_age(value):
+    return value >= 18 and value <= 120
+end validation
+ask number for age using valid_age with "Age: " otherwise show "Age must be 18-120."
+show age
+'''
+        output = io.StringIO()
+        with patch("builtins.input", side_effect=["12", "25"]):
+            with contextlib.redirect_stdout(output):
+                simple.run(source)
+        self.assertIn("Age must be 18-120.", output.getvalue())
+        self.assertTrue(output.getvalue().endswith("25\n"))
+
+    def test_validation_function_compiled_vm_retries(self):
+        source = '''define validation valid_name(value):
+    return length(value) >= 3
+end validation
+ask user for username using valid_name with "Name: " otherwise show "At least three characters."
+show username
+'''
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "validated.simple"
+            path.write_text(source, encoding="utf-8")
+            bytecode = simple.Compiler().compile_file(path)
+            output = io.StringIO()
+            with patch("builtins.input", side_effect=["Al", "Ada"]):
+                with contextlib.redirect_stdout(output):
+                    simple.run_bytecode(bytecode)
+        self.assertIn("At least three characters.", output.getvalue())
+        self.assertTrue(output.getvalue().endswith("Ada\n"))
+
+    def test_validation_function_must_return_boolean(self):
+        source = '''define validation bad(value):
+    return 1
+end validation
+ask user for name using bad with "Name: "
+'''
+        with patch("builtins.input", return_value="Ada"):
+            with self.assertRaisesRegex(simple.SimpleError, "must return true or false"):
+                simple.run(source)
+
+    def test_parser_rejects_validation_with_wrong_parameter_count(self):
+        source = '''define validation bad(a, b):
+    return true
+end validation
+'''
+        with self.assertRaisesRegex(simple.SimpleError, "exactly one parameter"):
+            simple.Parser(simple.Lexer().tokenize(source)).parse()
+
+    def test_choice_input_supports_reusable_validation(self):
+        source = '''define validation is_card(value):
+    return value == "Card"
+end validation
+ask choice for payment using is_card from ["Cash", "Card"] with "Payment: " otherwise show "Card only."
+show payment
+'''
+        output = io.StringIO()
+        with patch("builtins.input", side_effect=["1", "2"]):
+            with contextlib.redirect_stdout(output):
+                simple.run(source)
+        self.assertIn("Card only.", output.getvalue())
+        self.assertTrue(output.getvalue().endswith("Card\n"))
+
+    def test_regular_function_cannot_be_used_as_validator(self):
+        source = '''define function always_ok(value):
+    return true
+end function
+ask user for name using always_ok with "Name: "
+'''
+        with patch("builtins.input", return_value="Ada"):
+            with self.assertRaisesRegex(simple.SimpleError, "not a defined validation function"):
+                simple.run(source)

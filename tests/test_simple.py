@@ -212,13 +212,13 @@ show nums
             self.run_source("show 1\nshow missing\n", self.work / "main.simple")
         self.assertIn("main.simple:2", str(caught.exception))
 
-    def test_bytecode_version_ten(self):
+    def test_bytecode_version_eleven(self):
         source_file = self.work / "simple_program.simple"
         source_file.write_text("show 1\n", encoding="utf-8")
         simple.Compiler().compile_file(source_file)
         import json
         program = json.loads(source_file.with_suffix(".sbc").read_text(encoding="utf-8"))
-        self.assertEqual(program["version"], 10)
+        self.assertEqual(program["version"], 11)
         self.assertEqual(program["source_path"], str(source_file.resolve()))
 
     def test_native_collection_and_builtin_opcodes(self):
@@ -278,7 +278,7 @@ show values(record)
         import json
         filename = self.work / "bad.sbc"
         filename.write_text(json.dumps({
-            "format": "SIMPLE_BYTECODE", "version": 10, "vm": "SIMPLE_STACK_VM",
+            "format": "SIMPLE_BYTECODE", "version": 11, "vm": "SIMPLE_STACK_VM",
             "instructions": [{"opcode": "RUN_ARBITRARY_CODE"}],
         }), encoding="utf-8")
         with self.assertRaises(simple.SimpleError) as caught:
@@ -289,7 +289,7 @@ show values(record)
         import json
         filename = self.work / "bad_jump.sbc"
         filename.write_text(json.dumps({
-            "format": "SIMPLE_BYTECODE", "version": 10, "vm": "SIMPLE_STACK_VM",
+            "format": "SIMPLE_BYTECODE", "version": 11, "vm": "SIMPLE_STACK_VM",
             "instructions": [{"opcode": "JUMP", "operand": 99}],
         }), encoding="utf-8")
         with self.assertRaises(simple.SimpleError) as caught:
@@ -305,9 +305,106 @@ show values(record)
             ["python3", str(ROOT / "simple.py"), "disassemble", str(bytecode)],
             capture_output=True, text=True, check=True,
         )
-        self.assertIn("SIMPLE bytecode v10", result.stdout)
+        self.assertIn("SIMPLE bytecode v11", result.stdout)
         self.assertIn("PUSH_CONST 7", result.stdout)
         self.assertIn("PRINT", result.stdout)
+
+
+
+    def test_do_while_executes_at_least_once(self):
+        source = '''let count = 0
+do:
+    increase count by 1
+while false
+end do
+show count
+'''
+        self.assertEqual(self.run_source(source), "1\n")
+
+    def test_do_while_repeats_until_condition_false(self):
+        source = '''let count = 0
+do:
+    increase count by 1
+    show count
+while count < 3
+end do
+'''
+        self.assertEqual(self.run_source(source), "1\n2\n3\n")
+
+    def test_do_while_compiled_vm(self):
+        source = '''let count = 0
+do:
+    increase count by 1
+while count < 3
+end do
+show count
+'''
+        self.assertEqual(self.run_compiled(source, self.work / "do_while.simple"), "3\n")
+
+    def test_do_while_break_and_continue(self):
+        source = '''let count = 0
+do:
+    increase count by 1
+    if count == 2:
+        continue
+    end if
+    if count == 4:
+        break
+    end if
+    show count
+while count < 10
+end do
+'''
+        self.assertEqual(self.run_source(source), "1\n3\n")
+
+    def test_nested_do_while(self):
+        source = '''let outer = 0
+let inner = 0
+do:
+    increase outer by 1
+    inner = 0
+    do:
+        increase inner by 1
+    while inner < 2
+    end do
+while outer < 2
+end do
+show outer
+show inner
+'''
+        self.assertEqual(self.run_source(source), "2\n2\n")
+
+    def test_do_while_break_and_continue_compiled_vm(self):
+        source = """let count = 0
+do:
+    increase count by 1
+    if count == 2:
+        continue
+    end if
+    if count == 4:
+        break
+    end if
+    show count
+while count < 10
+end do
+"""
+        self.assertEqual(self.run_compiled(source, self.work / "do_while_control.simple"), "1\n3\n")
+
+    def test_nested_do_while_compiled_vm(self):
+        source = '''let outer = 0
+let inner = 0
+do:
+    increase outer by 1
+    inner = 0
+    do:
+        increase inner by 1
+    while inner < 2
+    end do
+while outer < 2
+end do
+show outer + inner
+'''
+        self.assertEqual(self.run_compiled(source, self.work / "nested_do_while.simple"), "4\n")
 
 
 if __name__ == "__main__":

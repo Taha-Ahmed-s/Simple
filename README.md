@@ -247,3 +247,76 @@ python3 -m unittest discover -s tests -v
 ## Bytecode compatibility
 
 This source uses SIMPLE bytecode version 10. Recompile older `.simple` programs to create compatible `.sbc` files.
+
+# SIMPLE v1.7.4
+
+SIMPLE v1.7.4 adds reusable validation functions, automatic input retry, custom validation messages, and `do-while` loops. It preserves the v1.7.3 input features and existing loop forms.
+
+## Reusable validation functions
+
+```simple
+define validation valid_age(value):
+    return value >= 18 and value <= 120
+end validation
+
+ask number for age using valid_age with "Enter your age: " otherwise show "Age must be between 18 and 120."
+show age
+```
+
+A validation function:
+- Is declared with `define validation` and closed with `end validation`.
+- Must accept exactly one parameter.
+- Must return `true` or `false`.
+- Can be attached to text, number, or choice input with `using`.
+- Automatically retries when it returns `false`.
+- Can provide a custom retry message with `otherwise show`.
+
+The input variable is assigned only after validation succeeds. Ordinary functions cannot be used as validators.
+
+## Text, numeric, and choice validation
+
+```simple
+ask user for username required using valid_username with "Username: " otherwise show "Username is too short."
+ask number for age using valid_age with "Age: " otherwise show "Age is outside the allowed range."
+ask choice for payment using is_card from ["Cash", "Card"] with "Payment: " otherwise show "Choose Card."
+```
+
+The validation function receives the entered text, parsed number, or selected choice text.
+
+## Do-while loop
+
+```simple
+let count = 0
+do:
+    increase count by 1
+    show count
+while count < 5
+end do
+```
+
+A `do-while` body executes at least once. It supports nested loops, `break`, and `continue`. Existing `while`, `for each`, and `repeat until` loops remain available. The compiler currently preserves these new constructs through its validated shared-AST execution fallback, so behavior is consistent even though they are not yet lowered to dedicated native VM opcodes.
+
+## Run examples
+
+```bash
+python3 simple.py examples/validated_input.simple
+python3 simple.py examples/do_while.simple
+python3 simple.py examples/validation_and_loops.simple
+```
+
+## Compile and run
+
+```bash
+python3 simple.py compile examples/validation_and_loops.simple
+python3 simple.py run examples/validation_and_loops.sbc
+```
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## Bytecode compatibility
+
+SIMPLE v1.7.4 uses bytecode version 11. Recompile older `.simple` files to produce compatible `.sbc` files.

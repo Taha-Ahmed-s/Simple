@@ -1,6 +1,20 @@
 # Changelog
 
 
+## SIMPLE v1.7.4
+
+- Added `define validation ... end validation` declarations.
+- Added automatic validation and retry for text, number, and choice input.
+- Added custom validation failure messages using `otherwise show`.
+- Validation functions must accept one argument and return a Boolean.
+- Ordinary functions cannot be attached as input validators.
+- Input variables are assigned only after validation succeeds.
+- Added `do: ... while condition ... end do` loops.
+- Added interpreter and compiled VM support through the shared AST execution path for the new constructs.
+- Preserved existing `while`, `for each`, and `repeat until` loops.
+- Bumped bytecode version from 10 to 11 for the expanded AST/bytecode contract.
+
+
 ## SIMPLE v1.7.3
 
 - Added Natural English choice input: `ask choice for NAME from [OPTIONS] with PROMPT`.

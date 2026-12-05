@@ -1,0 +1,14 @@
+# Validation and do-while together
+
+define validation valid_attempts(value):
+    return value >= 1 and value <= 3
+end validation
+
+ask number for attempts using valid_attempts with "Choose attempts (1-3): " otherwise show "Choose a number from 1 to 3."
+
+let current = 0
+do:
+    increase current by 1
+    show "Attempt " + current
+while current < attempts
+end do

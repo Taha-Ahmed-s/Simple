@@ -1,5 +1,5 @@
 """
-SIMPLE v1.7.3 — interactive input with native VM support.
+SIMPLE v1.7.4 — interactive input with native VM support.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -154,11 +154,13 @@ class ChangeVariable: name: str; op: str; value: object
 @dataclass
 class Show: value: object
 @dataclass
-class Input: name: str; kind: str; prompt: object; minimum: object = None; maximum: object = None; required: bool = False; choices: object = None
+class Input: name: str; kind: str; prompt: object; minimum: object = None; maximum: object = None; required: bool = False; choices: object = None; validator: str = None; error_message: object = None
 @dataclass
 class If: condition: object; body: list; else_body: list
 @dataclass
 class RepeatUntil: condition: object; body: list
+@dataclass
+class DoWhile: condition: object; body: list
 @dataclass
 class While: condition: object; body: list
 @dataclass
@@ -190,7 +192,7 @@ class ExpressionStatement: value: object
 @dataclass
 class TryExcept: body: list; handler: list; error_name: str = None
 @dataclass
-class FunctionDefinition: name: str; parameters: list; body: list
+class FunctionDefinition: name: str; parameters: list; body: list; validation: bool = False
 @dataclass
 class CallFunction: name: str; arguments: list
 @dataclass
@@ -283,6 +285,8 @@ class Parser:
                 return self.repeat_statement()
             if word == "while":
                 return self.while_statement()
+            if word == "do":
+                return self.do_while_statement()
             if word == "for":
                 return self.for_statement()
             if word == "add":
@@ -382,6 +386,10 @@ class Parser:
         required = False
         choices = None
         if kind == "choice":
+            validator = None
+            if self.current().kind == "WORD" and self.current().value.lower() == "using":
+                self.advance()
+                validator = self.expect("WORD", "expected a validation function name after using").value
             from_word = self.expect("WORD", "expected 'from' and a list of choices")
             if from_word.value.lower() != "from":
                 raise SimpleError(f"Line {from_word.line}: expected 'from' before the choices.")
@@ -390,12 +398,23 @@ class Parser:
             if with_word.value.lower() != "with":
                 raise SimpleError(f"Line {with_word.line}: expected 'with' before the prompt.")
             prompt = self.expression()
-            return Input(name, kind, prompt, choices=choices)
+            error_message = None
+            if self.current().kind == "WORD" and self.current().value.lower() == "otherwise":
+                self.advance()
+                show_word = self.expect("WORD", "expected show after otherwise")
+                if show_word.value.lower() != "show":
+                    raise SimpleError(f"Line {show_word.line}: expected show after otherwise.")
+                error_message = self.expression()
+            return Input(name, kind, prompt, choices=choices, validator=validator, error_message=error_message)
         if self.current().kind == "WORD" and self.current().value.lower() == "required":
             required_token = self.advance()
             if kind != "user":
                 raise SimpleError(f"Line {required_token.line}: 'required' can only be used with user text input.")
             required = True
+        validator = None
+        if self.current().kind == "WORD" and self.current().value.lower() == "using":
+            self.advance()
+            validator = self.expect("WORD", "expected a validation function name after using").value
         minimum = maximum = None
         if self.current().kind == "WORD" and self.current().value.lower() == "between":
             between_word = self.advance()
@@ -410,7 +429,14 @@ class Parser:
         if with_word.value.lower() != "with":
             raise SimpleError(f"Line {with_word.line}: expected 'with' before the prompt.")
         prompt = self.expression()
-        return Input(name, kind, prompt, minimum, maximum, required)
+        error_message = None
+        if self.current().kind == "WORD" and self.current().value.lower() == "otherwise":
+            self.advance()
+            show_word = self.expect("WORD", "expected show after otherwise")
+            if show_word.value.lower() != "show":
+                raise SimpleError(f"Line {show_word.line}: expected show after otherwise.")
+            error_message = self.expression()
+        return Input(name, kind, prompt, minimum, maximum, required, None, validator, error_message)
 
     def show_statement(self):
         self.advance()
@@ -486,6 +512,19 @@ class Parser:
         body = self.block()
         self.expect_end_marker("while")
         return While(condition, body)
+
+    def do_while_statement(self):
+        self.advance()  # do
+        self.expect(":", "expected ':' after do")
+        body = self.block()
+        while_word = self.expect("WORD", "expected while condition after do block")
+        if while_word.value.lower() != "while":
+            raise SimpleError(f"Line {while_word.line}: expected 'while' after do block.")
+        self.match("(")
+        condition = self.expression()
+        self.match(")")
+        self.expect_end_marker("do")
+        return DoWhile(condition, body)
 
     def for_statement(self):
         self.advance()  # for
@@ -595,9 +634,10 @@ class Parser:
 
     def function_definition(self):
         self.advance()  # define
-        keyword = self.expect("WORD", "expected 'function' after 'define'")
-        if keyword.value.lower() != "function":
-            raise SimpleError(f"Line {keyword.line}: expected 'function' after 'define'.")
+        keyword = self.expect("WORD", "expected 'function' or 'validation' after 'define'")
+        validation = keyword.value.lower() == "validation"
+        if keyword.value.lower() not in ("function", "validation"):
+            raise SimpleError(f"Line {keyword.line}: expected 'function' or 'validation' after 'define'.")
         name = self.expect("WORD", "expected a function name").value
         parameters = []
         if self.match("("):
@@ -610,8 +650,10 @@ class Parser:
             raise SimpleError(f"Line {keyword.line}: duplicate function parameter.")
         self.expect(":", "expected ':' after function name or parameters")
         body = self.block()
-        self.expect_end_marker("function")
-        return FunctionDefinition(name, parameters, body)
+        self.expect_end_marker("validation" if validation else "function")
+        if validation and len(parameters) != 1:
+            raise SimpleError(f"Line {keyword.line}: a validation function must have exactly one parameter.")
+        return FunctionDefinition(name, parameters, body, validation)
 
     def function_call(self):
         return self.parse_call()
@@ -1294,8 +1336,23 @@ class Interpreter:
             minimum = self.evaluate(statement.minimum) if statement.minimum is not None else None
             maximum = self.evaluate(statement.maximum) if statement.maximum is not None else None
             choices = self.evaluate(statement.choices) if statement.choices is not None else None
-            value = self.read_input(statement.name, statement.kind, prompt, minimum, maximum, statement.required, choices)
-            self.check_declared_type(statement.name, value)
+            while True:
+                value = self.read_input(statement.name, statement.kind, prompt, minimum, maximum, statement.required, choices)
+                if statement.validator:
+                    definition = self.functions.get(statement.validator)
+                    if definition is None or not definition.validation:
+                        raise SimpleError(f"{statement.validator!r} is not a defined validation function.")
+                    result = self.invoke_function(CallFunction(statement.validator, []), [value])
+                    if not isinstance(result, bool):
+                        raise SimpleError(f"Validation function {statement.validator!r} must return true or false.")
+                    if not result:
+                        message = self.evaluate(statement.error_message) if statement.error_message is not None else f"Invalid {statement.name}. Please try again."
+                        if not isinstance(message, str):
+                            raise SimpleError("A validation failure message must be text.")
+                        print(message)
+                        continue
+                self.check_declared_type(statement.name, value)
+                break
             self.variables[statement.name] = value
             self.variable_types.pop(statement.name, None)
         elif isinstance(statement, If):
@@ -1380,6 +1437,24 @@ class Interpreter:
                     self.variable_types[statement.name] = old_type
                 else:
                     self.variable_types.pop(statement.name, None)
+        elif isinstance(statement, DoWhile):
+            count = 0
+            self.loop_depth += 1
+            try:
+                while True:
+                    if count >= self.max_loop_iterations:
+                        raise SimpleError("Loop safety limit reached (100,000 iterations).")
+                    count += 1
+                    try:
+                        self.execute_block(statement.body)
+                    except ContinueSignal:
+                        pass
+                    except BreakSignal:
+                        break
+                    if not self.evaluate(statement.condition):
+                        break
+            finally:
+                self.loop_depth -= 1
         elif isinstance(statement, RepeatUntil):
             count = 0
             self.loop_depth += 1
@@ -1401,7 +1476,7 @@ class Interpreter:
 
 # SIMPLE portable bytecode compiler.
 BYTECODE_FORMAT = "SIMPLE_BYTECODE"
-BYTECODE_VERSION = 10
+BYTECODE_VERSION = 11
 
 
 def encode_node(value):
@@ -1449,7 +1524,7 @@ AST_NODE_TYPES = {
         While, ForEach, ListOperation, Length, DictionaryLiteral, Index,
         SetIndex, BuiltinCall, ReadFile, WriteFile, ImportModule, ModuleMember,
         MethodCall, ExpressionStatement, TryExcept,
-        FunctionDefinition, CallFunction, Return, Break, Continue
+        FunctionDefinition, CallFunction, Return, Break, Continue, DoWhile
     )
 }
 
@@ -1534,6 +1609,9 @@ class Compiler:
             self.compile_expression(node.value)
             self.emit("PRINT")
         elif isinstance(node, Input):
+            if node.validator:
+                self.emit("EXECUTE_AST", encode_node(node))
+                return
             self.compile_expression(node.prompt)
             bounded = node.minimum is not None or node.maximum is not None
             if bounded:
@@ -1620,6 +1698,9 @@ class Compiler:
                 raise SimpleError(f"Line {self.current_line}: 'continue' can only be used inside a loop.")
             self.emit("JUMP", self.loop_stack[-1]["continue_target"])
         elif isinstance(node, FunctionDefinition):
+            if node.validation:
+                self.emit("EXECUTE_AST", encode_node(node))
+                return
             skip_body = self.emit("JUMP", -1)
             entry = len(self.instructions)
             outer_loops = self.loop_stack
