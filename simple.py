@@ -1,5 +1,5 @@
 """
-SIMPLE v1.7.4 — interactive input with native VM support.
+SIMPLE v1.7.5 — interactive input with native VM support with easier console error message.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -326,7 +326,11 @@ class Parser:
                     return self.compact_assignment()
                 if nxt.kind == ".":
                     return ExpressionStatement(self.expression())
-        raise SimpleError(f"Line {token.line}: I don't understand this statement.")
+        found = repr(token.value) if token.value is not None else "end of file"
+        raise SimpleError(
+            f"Line {token.line}: I don't recognize {found} as a statement. "
+            "Check the command name and its syntax."
+        )
 
     def variable_statement(self):
         style = self.advance().value.lower()
