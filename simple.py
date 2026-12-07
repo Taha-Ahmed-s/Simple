@@ -1,5 +1,5 @@
 """
-SIMPLE v1.8.4 — parser safety and debugger watches.
+SIMPLE v1.8.5 — consistent interpreter and VM runtime errors.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -103,6 +103,22 @@ def declared_type_error(name, expected, value):
         f"Type error: variable {name!r} must be {expected}, but received {actual}.\n"
         f"Suggestion: give {name!r} a {expected} value, or change its declared type."
     )
+
+
+def add_source_location(error, filename, line):
+    """Add the same source location prefix to interpreter and VM runtime errors."""
+    message = str(error)
+    first_line = message.splitlines()[0] if message else ""
+    location_prefix = first_line.split(": ", 1)[0]
+    already_located = (
+        first_line.startswith("Line ")
+        or (": " in first_line and location_prefix.rsplit(":", 1)[-1].isdigit())
+    )
+    if already_located:
+        return error
+    location = str(Path(filename).resolve()) if filename else "<input>"
+    line_number = line if isinstance(line, int) and line > 0 else "?"
+    return SimpleError(f"{location}:{line_number}: {message}")
 
 
 class Lexer:
@@ -1745,11 +1761,12 @@ class Interpreter:
                 if self.debugger is not None:
                     self.debugger.after_statement(statement, self, watch_snapshot)
             except SimpleError as error:
-                if str(error).startswith("Line ") or (self.current_file and str(self.current_file) in str(error)):
+                located = add_source_location(
+                    error, self.current_file, getattr(statement, "line", None)
+                )
+                if located is error:
                     raise
-                location = str(self.current_file) if self.current_file else "<input>"
-                line = getattr(statement, "line", "?")
-                raise SimpleError(f"{location}:{line}: {error}") from error
+                raise located from error
 
     def execute(self, statement):
         if isinstance(statement, ImportModule):
@@ -2771,7 +2788,7 @@ def run_debug(source, filename):
     if filename:
         root_path = Path(filename).resolve()
         interpreter.module_cache[root_path] = SimpleModule(root_path, interpreter, True)
-    print("=== SIMPLE v1.8.4 DEBUGGER ===")
+    print("=== SIMPLE v1.8.5 DEBUGGER ===")
     print("Commands: step, next, continue, variables, watch <variable>, unwatch <variable>, watches, set <name> to <value>, create <type> <name> = <value>, delete <name>, stack, where, break <line> [when <condition>], clear <line>, breakpoints, quit")
     try:
         interpreter.execute_block(tree)
@@ -2814,9 +2831,12 @@ def run_bytecode(filename):
     try:
         vm.run(instructions)
     except SimpleError as error:
-        if vm.last_line is not None and not str(error).startswith("Line "):
-            raise SimpleError(f"Line {vm.last_line}: {error}") from error
-        raise
+        located = add_source_location(
+            error, vm.interpreter.current_file, vm.last_line
+        )
+        if located is error:
+            raise
+        raise located from error
 
 
 def main():
