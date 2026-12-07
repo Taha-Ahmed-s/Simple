@@ -1,10 +1,11 @@
 """
-SIMPLE v1.7.9 — debugger step-over and call stack.
+SIMPLE v1.8.4 — parser safety and debugger watches.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
 from dataclasses import dataclass, fields, is_dataclass
 import json
+import copy
 import math
 import sys
 from difflib import get_close_matches
@@ -941,15 +942,19 @@ class Parser:
                     return "is_equal", consumed
                 raise SimpleError(f"Line {t.line}: expected a comparison after 'is'.")
             if w == "greater" and self.pos + 1 < len(self.tokens):
-                phrase = [x.value.lower() for x in self.tokens[self.pos:self.pos+4]]
+                phrase = [x.value.lower() if x.kind == "WORD" else x.kind
+                           for x in self.tokens[self.pos:self.pos+5]]
                 if phrase[:3] == ["greater", "than", "or"] and len(phrase) >= 4 and phrase[3] == "equal":
-                    return ">=", 4
+                    consumed = 5 if len(phrase) >= 5 and phrase[4] == "to" else 4
+                    return ">=", consumed
                 if phrase[:2] == ["greater", "than"]:
                     return ">", 2
             if w == "less" and self.pos + 1 < len(self.tokens):
-                phrase = [x.value.lower() for x in self.tokens[self.pos:self.pos+4]]
+                phrase = [x.value.lower() if x.kind == "WORD" else x.kind
+                           for x in self.tokens[self.pos:self.pos+5]]
                 if phrase[:3] == ["less", "than", "or"] and len(phrase) >= 4 and phrase[3] == "equal":
-                    return "<=", 4
+                    consumed = 5 if len(phrase) >= 5 and phrase[4] == "to" else 4
+                    return "<=", consumed
                 if phrase[:2] == ["less", "than"]:
                     return "<", 2
         return None, 0
@@ -1052,9 +1057,56 @@ class SimpleDebugger:
     def __init__(self, source_lines):
         self.source_lines = source_lines
         self.continuous = False
-        self.breakpoints = set()
+        # Map source line numbers to an optional condition AST. None means unconditional.
+        self.breakpoints = {}
         self.stepping_over = False
         self.step_over_depth = 0
+        self.watches = set()
+
+    @staticmethod
+    def parse_breakpoint_condition(source):
+        tokens = Lexer().tokenize(source)
+        parser = Parser(tokens)
+        condition = parser.expression()
+        parser.skip_newlines()
+        if not parser.check("EOF"):
+            token = parser.current()
+            raise SimpleError(f"Line {token.line}: unexpected content in breakpoint condition.")
+        return condition
+
+    def snapshot_watches(self, interpreter):
+        snapshot = {}
+        for name in self.watches:
+            if name not in interpreter.variables:
+                snapshot[name] = (False, None)
+                continue
+            value = interpreter.variables[name]
+            try:
+                value = copy.deepcopy(value)
+            except Exception:
+                value = repr(value)
+            snapshot[name] = (True, value)
+        return snapshot
+
+    def after_statement(self, statement, interpreter, before):
+        for name in sorted(self.watches):
+            existed_before, old_value = before.get(name, (False, None))
+            exists_now = name in interpreter.variables
+            if not existed_before and not exists_now:
+                continue
+            if existed_before and exists_now:
+                current = interpreter.variables[name]
+                try:
+                    current_copy = copy.deepcopy(current)
+                except Exception:
+                    current_copy = repr(current)
+                if old_value == current_copy:
+                    continue
+                print(f"[WATCH] {name}: {old_value!r} -> {current!r}")
+            elif exists_now:
+                print(f"[WATCH] {name}: <undefined> -> {interpreter.variables[name]!r}")
+            else:
+                print(f"[WATCH] {name}: {old_value!r} -> <deleted>")
 
     def before_statement(self, statement, interpreter):
         line = getattr(statement, "line", None)
@@ -1068,9 +1120,21 @@ class SimpleDebugger:
             self.stepping_over = False
 
         # A breakpoint interrupts continue mode before the selected statement runs.
+        # Conditional expressions are evaluated against the current interpreter state.
         if line in self.breakpoints and self.continuous:
-            self.continuous = False
-            print(f"\n[BREAKPOINT] Paused at line {line}")
+            condition = self.breakpoints[line]
+            should_pause = condition is None
+            if condition is not None:
+                try:
+                    should_pause = bool(interpreter.evaluate(condition))
+                except SimpleError as error:
+                    self.continuous = False
+                    print(f"\n[BREAKPOINT ERROR] Line {line}: {error}")
+                    print("[BREAKPOINT] Paused so you can inspect the program.")
+                    should_pause = True
+            if should_pause:
+                self.continuous = False
+                print(f"\n[BREAKPOINT] Paused at line {line}")
 
         print(f"\n[LINE {line}] {source}")
         while not self.continuous:
@@ -1103,26 +1167,134 @@ class SimpleDebugger:
                 else:
                     print("[VARIABLES] No variables defined.")
                 continue
+            if lowered.startswith("set "):
+                try:
+                    tokens = Lexer().tokenize(command)
+                    parser = Parser(tokens)
+                    update = parser.statement()
+                    parser.skip_newlines()
+                    if not parser.check("EOF") or not isinstance(update, SetVariable):
+                        raise SimpleError("Use: set <existing variable> to <value>")
+                    if update.name not in interpreter.variables:
+                        raise unknown_name_error("variable", update.name, interpreter.variables.keys())
+                    new_value = interpreter.evaluate(update.value)
+                    interpreter.check_declared_type(update.name, new_value)
+                    interpreter.variables[update.name] = new_value
+                    print(f"[DEBUGGER] {update.name} updated to {new_value!r}")
+                except SimpleError as error:
+                    print(f"[DEBUGGER ERROR] {error}")
+                continue
+            if lowered.startswith("create "):
+                try:
+                    tokens = Lexer().tokenize(command)
+                    parser = Parser(tokens)
+                    creation = parser.statement()
+                    parser.skip_newlines()
+                    if not parser.check("EOF") or not isinstance(creation, CreateVariable):
+                        raise SimpleError("Use: create <type> <name> = <value>")
+                    if creation.name in interpreter.variables:
+                        raise SimpleError(f"Variable already exists: {creation.name}")
+                    new_value = interpreter.evaluate(creation.value)
+                    if not interpreter.type_matches(new_value, creation.declared_type):
+                        raise declared_type_error(creation.name, creation.declared_type, new_value)
+                    interpreter.variables[creation.name] = new_value
+                    interpreter.variable_types[creation.name] = creation.declared_type
+                    print(f"[DEBUGGER] Created {creation.declared_type} variable {creation.name} = {new_value!r}")
+                except SimpleError as error:
+                    print(f"[DEBUGGER ERROR] {error}")
+                continue
+            if lowered.startswith("delete "):
+                try:
+                    tokens = [token for token in Lexer().tokenize(command) if token.kind != "NEWLINE"]
+                    if (len(tokens) != 3 or tokens[0].kind != "WORD"
+                            or str(tokens[0].value).lower() != "delete"
+                            or tokens[1].kind != "WORD" or tokens[2].kind != "EOF"):
+                        raise SimpleError("Use: delete <existing variable>")
+                    name = str(tokens[1].value)
+                    if name not in interpreter.variables:
+                        raise unknown_name_error("variable", name, interpreter.variables.keys())
+                    del interpreter.variables[name]
+                    interpreter.variable_types.pop(name, None)
+                    print(f"[DEBUGGER] Deleted variable {name}")
+                except SimpleError as error:
+                    print(f"[DEBUGGER ERROR] {error}")
+                continue
+            if lowered.startswith("watch "):
+                name = command.split(None, 1)[1].strip()
+                if not name.isidentifier():
+                    print("Usage: watch <variable>")
+                elif name not in interpreter.variables:
+                    print(f"[WATCH ERROR] Unknown variable: {name}")
+                elif name in self.watches:
+                    print(f"[WATCH] Already watching {name}")
+                else:
+                    self.watches.add(name)
+                    print(f"[WATCH] Now watching {name} = {interpreter.variables[name]!r}")
+                continue
+            if lowered.startswith("unwatch "):
+                name = command.split(None, 1)[1].strip()
+                if name in self.watches:
+                    self.watches.remove(name)
+                    print(f"[WATCH] Stopped watching {name}")
+                else:
+                    print(f"[WATCH] {name} is not being watched")
+                continue
+            if lowered == "watches":
+                if self.watches:
+                    print("[WATCHES]")
+                    for name in sorted(self.watches):
+                        if name in interpreter.variables:
+                            print(f"  {name} = {interpreter.variables[name]!r}")
+                        else:
+                            print(f"  {name} = <undefined>")
+                else:
+                    print("[WATCHES] No variables being watched.")
+                continue
             if lowered in ("where", "w"):
                 print(f"[WHERE] Line {line}: {source}")
                 continue
             if lowered in ("breakpoints", "bl"):
                 if self.breakpoints:
-                    print("[BREAKPOINTS] " + ", ".join(str(item) for item in sorted(self.breakpoints)))
+                    print("[BREAKPOINTS]")
+                    for target in sorted(self.breakpoints):
+                        condition = self.breakpoints[target]
+                        if condition is None:
+                            print(f"  Line {target} (always)")
+                        else:
+                            print(f"  Line {target} (conditional)")
                 else:
                     print("[BREAKPOINTS] No breakpoints set.")
                 continue
             if lowered.startswith("break "):
                 value = command.split(None, 1)[1]
                 try:
-                    target = int(value)
+                    lowered_value = value.lower()
+                    marker = lowered_value.find(" when ")
+                    if marker >= 0:
+                        line_text = value[:marker]
+                        condition_text = value[marker + len(" when "):]
+                        separator = " when "
+                    else:
+                        line_text, separator, condition_text = value, "", ""
+                    target = int(line_text.strip())
                     if target < 1:
                         raise ValueError
+                    condition = None
+                    if separator:
+                        if not condition_text.strip():
+                            raise ValueError
+                        condition = self.parse_breakpoint_condition(condition_text.strip())
                 except ValueError:
-                    print("Usage: break <positive line number>")
+                    print("Usage: break <positive line number> [when <condition>]")
                     continue
-                self.breakpoints.add(target)
-                print(f"[BREAKPOINT] Set at line {target}")
+                except SimpleError as error:
+                    print(f"[BREAKPOINT ERROR] {error}")
+                    continue
+                self.breakpoints[target] = condition
+                if condition is None:
+                    print(f"[BREAKPOINT] Set at line {target}")
+                else:
+                    print(f"[BREAKPOINT] Set conditional breakpoint at line {target}")
                 continue
             if lowered.startswith("clear "):
                 value = command.split(None, 1)[1]
@@ -1132,14 +1304,14 @@ class SimpleDebugger:
                     print("Usage: clear <line number>")
                     continue
                 if target in self.breakpoints:
-                    self.breakpoints.remove(target)
+                    del self.breakpoints[target]
                     print(f"[BREAKPOINT] Cleared at line {target}")
                 else:
                     print(f"[BREAKPOINT] No breakpoint at line {target}")
                 continue
             if lowered in ("quit", "q", "exit"):
                 raise DebugQuitSignal()
-            print("Commands: step, next, continue, variables, stack, where, break <line>, clear <line>, breakpoints, quit")
+            print("Commands: step, next, continue, variables, watch <variable>, unwatch <variable>, watches, set <name> to <value>, create <type> <name> = <value>, delete <name>, stack, where, break <line> [when <condition>], clear <line>, breakpoints, quit")
 
 
 class Interpreter:
@@ -1565,9 +1737,13 @@ class Interpreter:
     def execute_block(self, statements):
         for statement in statements:
             try:
+                watch_snapshot = None
                 if self.debugger is not None:
                     self.debugger.before_statement(statement, self)
+                    watch_snapshot = self.debugger.snapshot_watches(self)
                 self.execute(statement)
+                if self.debugger is not None:
+                    self.debugger.after_statement(statement, self, watch_snapshot)
             except SimpleError as error:
                 if str(error).startswith("Line ") or (self.current_file and str(self.current_file) in str(error)):
                     raise
@@ -2595,8 +2771,8 @@ def run_debug(source, filename):
     if filename:
         root_path = Path(filename).resolve()
         interpreter.module_cache[root_path] = SimpleModule(root_path, interpreter, True)
-    print("=== SIMPLE v1.7.9 DEBUGGER ===")
-    print("Commands: step, next, continue, variables, stack, where, break <line>, clear <line>, breakpoints, quit")
+    print("=== SIMPLE v1.8.4 DEBUGGER ===")
+    print("Commands: step, next, continue, variables, watch <variable>, unwatch <variable>, watches, set <name> to <value>, create <type> <name> = <value>, delete <name>, stack, where, break <line> [when <condition>], clear <line>, breakpoints, quit")
     try:
         interpreter.execute_block(tree)
     except DebugQuitSignal:

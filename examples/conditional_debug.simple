@@ -1,0 +1,8 @@
+set age to 15
+
+set result to age > 15
+
+show "Age:"
+show age
+
+show "Condition met!"

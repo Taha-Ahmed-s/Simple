@@ -92,7 +92,7 @@ class InputFeatureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad.sbc"
             path.write_text(json.dumps({
-                "format": "SIMPLE_BYTECODE", "version": 11, "vm": "SIMPLE_STACK_VM",
+                "format": "SIMPLE_BYTECODE", "version": simple.BYTECODE_VERSION, "vm": "SIMPLE_STACK_VM",
                 "instructions": [{"opcode": "INPUT", "operand": {
                     "name": "age", "kind": "number", "bounded": "yes"
                 }}],
@@ -201,7 +201,7 @@ class InputFeatureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad_required.sbc"
             path.write_text(json.dumps({
-                "format": "SIMPLE_BYTECODE", "version": 11, "vm": "SIMPLE_STACK_VM",
+                "format": "SIMPLE_BYTECODE", "version": simple.BYTECODE_VERSION, "vm": "SIMPLE_STACK_VM",
                 "instructions": [{"opcode": "INPUT", "operand": {
                     "name": "age", "kind": "number", "required": True
                 }}],
@@ -276,7 +276,7 @@ class InputFeatureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad_choice.sbc"
             path.write_text(json.dumps({
-                "format": "SIMPLE_BYTECODE", "version": 11, "vm": "SIMPLE_STACK_VM",
+                "format": "SIMPLE_BYTECODE", "version": simple.BYTECODE_VERSION, "vm": "SIMPLE_STACK_VM",
                 "instructions": [{"opcode": "INPUT", "operand": {
                     "name": "payment", "kind": "user", "choice": True
                 }}],

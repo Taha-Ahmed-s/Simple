@@ -1,3 +1,11 @@
+## v1.8.4
+
+- Fixed English comparison parsing when a numeric value follows `less than` or `greater than`.
+- Fixed `less than or equal to` and `greater than or equal to` token consumption.
+- Added parser regression tests for all four comparison phrases.
+- Updated current-bytecode tests to reference `BYTECODE_VERSION`.
+- Repaired the incomplete `examples/store.simple` demonstration.
+
 # Changelog
 
 

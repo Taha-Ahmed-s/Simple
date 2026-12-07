@@ -207,18 +207,29 @@ show nums
             self.run_source("import does_not_exist\n", self.work / "main.simple")
         self.assertIn("Module not found", str(caught.exception))
 
+    def test_english_comparisons_accept_numeric_right_operand(self):
+        cases = [
+            ("show 3 less than 5\n", "True\n"),
+            ("show 7 greater than 5\n", "True\n"),
+            ("show 3 less than or equal to 5\n", "True\n"),
+            ("show 7 greater than or equal to 5\n", "True\n"),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source):
+                self.assertEqual(self.run_source(source), expected)
+
     def test_runtime_error_has_file_and_line(self):
         with self.assertRaises(simple.SimpleError) as caught:
             self.run_source("show 1\nshow missing\n", self.work / "main.simple")
         self.assertIn("main.simple:2", str(caught.exception))
 
-    def test_bytecode_version_eleven(self):
+    def test_bytecode_version_matches_current(self):
         source_file = self.work / "simple_program.simple"
         source_file.write_text("show 1\n", encoding="utf-8")
         simple.Compiler().compile_file(source_file)
         import json
         program = json.loads(source_file.with_suffix(".sbc").read_text(encoding="utf-8"))
-        self.assertEqual(program["version"], 11)
+        self.assertEqual(program["version"], simple.BYTECODE_VERSION)
         self.assertEqual(program["source_path"], str(source_file.resolve()))
 
     def test_native_collection_and_builtin_opcodes(self):
@@ -278,7 +289,7 @@ show values(record)
         import json
         filename = self.work / "bad.sbc"
         filename.write_text(json.dumps({
-            "format": "SIMPLE_BYTECODE", "version": 11, "vm": "SIMPLE_STACK_VM",
+            "format": "SIMPLE_BYTECODE", "version": simple.BYTECODE_VERSION, "vm": "SIMPLE_STACK_VM",
             "instructions": [{"opcode": "RUN_ARBITRARY_CODE"}],
         }), encoding="utf-8")
         with self.assertRaises(simple.SimpleError) as caught:
@@ -289,7 +300,7 @@ show values(record)
         import json
         filename = self.work / "bad_jump.sbc"
         filename.write_text(json.dumps({
-            "format": "SIMPLE_BYTECODE", "version": 11, "vm": "SIMPLE_STACK_VM",
+            "format": "SIMPLE_BYTECODE", "version": simple.BYTECODE_VERSION, "vm": "SIMPLE_STACK_VM",
             "instructions": [{"opcode": "JUMP", "operand": 99}],
         }), encoding="utf-8")
         with self.assertRaises(simple.SimpleError) as caught:
@@ -305,7 +316,7 @@ show values(record)
             ["python3", str(ROOT / "simple.py"), "disassemble", str(bytecode)],
             capture_output=True, text=True, check=True,
         )
-        self.assertIn("SIMPLE bytecode v11", result.stdout)
+        self.assertIn(f"SIMPLE bytecode v{simple.BYTECODE_VERSION}", result.stdout)
         self.assertIn("PUSH_CONST 7", result.stdout)
         self.assertIn("PRINT", result.stdout)
 
