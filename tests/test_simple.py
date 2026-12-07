@@ -202,6 +202,86 @@ show nums
         source = 'import "sub/mod.simple" as m\nshow m.value\n'
         self.assertEqual(self.run_compiled(source, self.work / "main.simple"), "88\n")
 
+    def assert_execution_parity(self, source, filename=None, extra_files=None):
+        """Require the interpreter and compiled VM to produce identical output."""
+        filename = Path(filename or (self.work / "parity.simple"))
+        filename.parent.mkdir(parents=True, exist_ok=True)
+        for relative_name, content in (extra_files or {}).items():
+            target = filename.parent / relative_name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+        direct = self.run_source(source, filename)
+        compiled = self.run_compiled(source, filename)
+        self.assertEqual(compiled, direct)
+        return direct
+
+    def test_interpreter_vm_parity_arithmetic_and_comparisons(self):
+        source = """let total = (12 + 8) * 2
+show total
+show total > 30
+show total == 40
+"""
+        self.assertEqual(self.assert_execution_parity(source), "40\nTrue\nTrue\n")
+
+    def test_interpreter_vm_parity_nested_calls_and_recursion(self):
+        source = """define function double(n):
+    return n * 2
+end function
+define function factorial(n):
+    if n <= 1:
+        return 1
+    end if
+    return n * call factorial(n - 1)
+end function
+show call double(call factorial(5))
+"""
+        self.assertEqual(self.assert_execution_parity(source), "240\n")
+
+    def test_interpreter_vm_parity_nested_loops_break_and_continue(self):
+        source = """let total = 0
+for each outer in [1, 2, 3]:
+    for each inner in [1, 2, 3]:
+        if inner == 2:
+            continue
+        end if
+        if outer == 3:
+            break
+        end if
+        set total to total + outer * inner
+    end for
+end for
+show total
+"""
+        self.assertEqual(self.assert_execution_parity(source), "12\n")
+
+    def test_interpreter_vm_parity_list_and_dictionary_operations(self):
+        source = '''let xs = [3, 1]
+xs.append(2)
+xs.insert(1, 4)
+xs.remove(3)
+let scores = {"first": 10}
+scores.set("second", 20)
+show xs
+show scores.get("second")
+show scores
+'''
+        expected = "[4, 1, 2]\n20\n{'first': 10, 'second': 20}\n"
+        self.assertEqual(self.assert_execution_parity(source), expected)
+
+    def test_interpreter_vm_parity_imported_nested_module_function(self):
+        source = """import outer as package
+show package.label
+show call package.inner.twice(21)
+"""
+        extra_files = {
+            "outer.simple": 'import inner\nset label to "package"\n',
+            "inner.simple": "define function twice(n):\n    return n * 2\nend function\n",
+        }
+        self.assertEqual(
+            self.assert_execution_parity(source, extra_files=extra_files),
+            "package\n42\n",
+        )
+
     def test_missing_module_error(self):
         with self.assertRaises(simple.SimpleError) as caught:
             self.run_source("import does_not_exist\n", self.work / "main.simple")

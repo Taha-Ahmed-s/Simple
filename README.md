@@ -1,4 +1,4 @@
-# SIMPLE v1.9.0
+# SIMPLE v1.8.5
 
 SIMPLE is a beginner-friendly programming language with natural-English and compact syntax, an interpreter, a compiler, and a stack virtual machine.
 
@@ -6,10 +6,11 @@ SIMPLE is a beginner-friendly programming language with natural-English and comp
 
 ```text
 simple/
-├── examples/          # SIMPLE example programs and sample data
-├── tests/             # Automated Python tests
-├── CHANGELOG.md
-├── README.md
+├── __pycache__/       # Generated automatically by Python
+├── example/           # SIMPLE example programs and sample data
+├── test/              # Automated Python tests
+├── Changelog.md
+├── Readme.md
 └── simple.py           # Main SIMPLE implementation
 ```
 
@@ -18,13 +19,13 @@ simple/
 From the project directory:
 
 ```bash
-python3 simple.py examples/hello.simple
+python3 simple.py example/hello.simple
 ```
 
 ## Run the test suite
 
 ```bash
-python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s test -v
 ```
 
 The project includes interpreter/VM runtime-error parity tests.
@@ -32,8 +33,8 @@ The project includes interpreter/VM runtime-error parity tests.
 ## Compile and run with the stack VM
 
 ```bash
-python3 simple.py compile examples/hello.simple
-python3 simple.py run examples/hello.sbc
+python3 simple.py compile example/hello.simple
+python3 simple.py run example/hello.sbc
 ```
 
 ## Bytecode compatibility

@@ -1,0 +1,116 @@
+# Student Management System
+# Written for SIMPLE v1.9.0 using the language's existing syntax.
+# Student records are dictionaries stored in a list.
+
+let students = []
+let running = true
+
+show "===================================="
+show "       STUDENT MANAGEMENT SYSTEM"
+show "===================================="
+
+while running:
+    show ""
+    show "MAIN MENU"
+    show "1. Add student"
+    show "2. List all students"
+    show "3. Search student"
+    show "4. Update student grade"
+    show "5. Display class report"
+    show "6. Exit"
+
+    ask choice for menu_choice from ["Add student", "List all students", "Search student", "Update student grade", "Display class report", "Exit"] with "Choose an option: "
+
+    if menu_choice == "Add student":
+        show ""
+        show "ADD NEW STUDENT"
+        ask user for student_name required with "Student name: "
+        ask number for student_age between 1 and 120 with "Student age: "
+        ask number for student_grade between 0 and 100 with "Student grade (0-100): "
+
+        let new_student = {"name": student_name, "age": student_age, "grade": student_grade}
+        students.append(new_student)
+        show "Student added successfully."
+
+    else if menu_choice == "List all students":
+        show ""
+        show "ALL STUDENTS"
+        if length(students) == 0:
+            show "No students have been added yet."
+        else:
+            for each student in students:
+                show "------------------------------"
+                show "Name: " + student.get("name")
+                show "Age: " + to_text(student.get("age"))
+                show "Grade: " + to_text(student.get("grade"))
+            end for
+            show "------------------------------"
+            show "Total students: " + to_text(length(students))
+        end if
+
+    else if menu_choice == "Search student":
+        show ""
+        ask user for search_name required with "Enter the student's full name: "
+        let student_found = false
+        for each student in students:
+            if student.get("name") == search_name:
+                show "STUDENT FOUND"
+                show "Name: " + student.get("name")
+                show "Age: " + to_text(student.get("age"))
+                show "Grade: " + to_text(student.get("grade"))
+                set student_found to true
+            end if
+        end for
+        if student_found == false:
+            show "No student found with that exact name."
+        end if
+
+    else if menu_choice == "Update student grade":
+        show ""
+        ask user for update_name required with "Enter the student's full name: "
+        let student_found = false
+        for each student in students:
+            if student.get("name") == update_name:
+                show "Current grade: " + to_text(student.get("grade"))
+                ask number for updated_grade between 0 and 100 with "Enter the new grade (0-100): "
+                student.set("grade", updated_grade)
+                set student_found to true
+                show "Grade updated successfully."
+            end if
+        end for
+        if student_found == false:
+            show "No student found with that exact name."
+        end if
+
+    else if menu_choice == "Display class report":
+        show ""
+        show "CLASS REPORT"
+        let student_count = length(students)
+        if student_count == 0:
+            show "No student records are available for a report."
+        else:
+            let total_grades = 0
+            let highest_grade = 0
+            let lowest_grade = 100
+            for each student in students:
+                let current_grade = student.get("grade")
+                set total_grades to total_grades + current_grade
+                if current_grade > highest_grade:
+                    set highest_grade to current_grade
+                end if
+                if current_grade < lowest_grade:
+                    set lowest_grade to current_grade
+                end if
+            end for
+            let average_grade = total_grades / student_count
+            show "Total students: " + to_text(student_count)
+            show "Average grade: " + to_text(average_grade)
+            show "Highest grade: " + to_text(highest_grade)
+            show "Lowest grade: " + to_text(lowest_grade)
+        end if
+
+    else if menu_choice == "Exit":
+        set running to false
+        show "Thank you for using the Student Management System."
+    end if
+end while

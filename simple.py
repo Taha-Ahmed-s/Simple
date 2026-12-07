@@ -1,5 +1,5 @@
 """
-SIMPLE v1.9.0 — consistent interpreter and VM runtime errors.
+SIMPLE v1.8.5 — consistent interpreter and VM runtime errors.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -2788,7 +2788,7 @@ def run_debug(source, filename):
     if filename:
         root_path = Path(filename).resolve()
         interpreter.module_cache[root_path] = SimpleModule(root_path, interpreter, True)
-    print("=== SIMPLE v1.9.0 DEBUGGER ===")
+    print("=== SIMPLE v1.8.5 DEBUGGER ===")
     print("Commands: step, next, continue, variables, watch <variable>, unwatch <variable>, watches, set <name> to <value>, create <type> <name> = <value>, delete <name>, stack, where, break <line> [when <condition>], clear <line>, breakpoints, quit")
     try:
         interpreter.execute_block(tree)
