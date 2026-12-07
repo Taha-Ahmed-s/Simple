@@ -1,3 +1,6 @@
 define function greet(name):
     return "Hello, " + name + "!"
 end function
+call grete()
+set username to "Taha"
+show usernme

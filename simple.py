@@ -1,5 +1,5 @@
 """
-SIMPLE v1.7.6 — interactive input with native VM support with easier console error message.
+SIMPLE v1.7.5.2 — interactive input with native VM support with easier console error message.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -883,6 +883,11 @@ class SimpleModule:
     loading: bool = True
 
 
+@dataclass
+class LibraryFunction:
+    name: str
+
+
 class Interpreter:
     def __init__(self, max_loop_iterations=100_000, current_file=None, module_cache=None):
         self.variables = {}
@@ -894,6 +899,84 @@ class Interpreter:
         self.current_file = Path(current_file).resolve() if current_file else None
         self.imported_modules = set()
         self.module_cache = module_cache if module_cache is not None else {}
+
+    @staticmethod
+    def library_catalogue():
+        """Describe the language features currently implemented by SIMPLE."""
+        builtins = {
+            "type_of": ("built-in function", "Returns the SIMPLE type of a value.", "show type_of(42)  # number"),
+            "to_text": ("built-in function", "Converts a value to text.", 'show to_text(42)  # "42"'),
+            "to_number": ("built-in function", "Converts text or another value to a number.", 'show to_number("42")  # 42'),
+            "contains": ("built-in function", "Checks whether a list, dictionary, or text contains a value.", 'show contains([1, 2], 2)  # true'),
+            "index_of": ("built-in function", "Finds a value in a list or text; returns -1 when absent.", 'show index_of(["a", "b"], "b")  # 1'),
+            "keys": ("built-in function", "Returns the keys of a dictionary as a list.", 'show keys({"name": "Ali"})'),
+            "values": ("built-in function", "Returns the values of a dictionary as a list.", 'show values({"name": "Ali"})'),
+            "length": ("language operation", "Returns the number of items in text, a list, or a dictionary.", 'show length("hello")  # 5'),
+            "ask": ("input statement", "Asks the user for text or a number. Supports required text, ranges, choices, and validation.", 'ask user for name with "Your name: "'),
+        }
+        methods = {
+            "append": ("list method", "Adds one item to the end of a list.", "call items.append(4)"),
+            "insert": ("list method", "Inserts an item at a list index.", "call items.insert(0, 4)"),
+            "remove": ("list/dictionary method", "Removes a matching list item or dictionary key.", 'call items.remove("apple")'),
+            "index": ("list method", "Returns the index of an item, or -1 if absent.", 'show items.index("apple")'),
+            "index_of": ("list method", "Alias for the list index lookup method.", 'show items.index_of("apple")'),
+            "contains": ("list/dictionary method", "Checks whether a collection contains a value or key.", 'show items.contains("apple")'),
+            "set": ("dictionary method", "Adds or updates a dictionary key and value.", 'call profile.set("name", "Ali")'),
+            "get": ("dictionary method", "Gets a dictionary value, optionally using a default.", 'show profile.get("name", "Unknown")'),
+            "keys": ("dictionary method", "Returns all dictionary keys as a list.", "show profile.keys()"),
+            "values": ("dictionary method", "Returns all dictionary values as a list.", "show profile.values()"),
+        }
+        return {**builtins, **methods}
+
+    def run_library_function(self, name, args):
+        catalogue = self.library_catalogue()
+        if name == "help":
+            if len(args) > 1:
+                raise SimpleError("eng_library.help expects zero or one argument.")
+            if not args:
+                lines = ["SIMPLE English Function & Method Library", ""]
+                for feature, (kind, description, _) in catalogue.items():
+                    lines.append(f"{feature} ({kind}) - {description}")
+                lines.append("\nUse eng_library.help(\"name\") for details or eng_library.search(\"word\") to search.")
+                result = "\n".join(lines)
+            else:
+                feature = str(args[0]).strip()
+                if feature not in catalogue:
+                    matches = get_close_matches(feature, sorted(catalogue), n=3, cutoff=0.55)
+                    suggestion = f"\nSimilar features: {', '.join(matches)}" if matches else ""
+                    result = f"No help found for {feature!r}.{suggestion}"
+                else:
+                    kind, description, example = catalogue[feature]
+                    result = f"{feature} ({kind})\n{description}\nExample:\n{example}"
+            print(result)
+            return result
+        if name == "search":
+            if len(args) != 1 or not isinstance(args[0], str):
+                raise SimpleError("eng_library.search expects one text argument.")
+            query = args[0].strip().lower()
+            if not query:
+                raise SimpleError("Please provide a word to search for.")
+            matches = []
+            for feature, (kind, description, _) in catalogue.items():
+                if query in feature.lower() or query in kind.lower() or query in description.lower():
+                    matches.append(f"{feature} ({kind}) - {description}")
+            result = "\n".join(matches) if matches else f"No SIMPLE features found for {args[0]!r}."
+            print(result)
+            return result
+        raise SimpleError(f"Unknown eng_library function: {name}.")
+
+    def create_builtin_module(self, name):
+        if name != "eng_library":
+            return None
+        module_path = Path("__builtin_eng_library__").resolve()
+        module_interpreter = Interpreter(
+            max_loop_iterations=self.max_loop_iterations,
+            current_file=self.current_file,
+            module_cache=self.module_cache,
+        )
+        module_interpreter.functions["help"] = LibraryFunction("help")
+        module_interpreter.functions["search"] = LibraryFunction("search")
+        return SimpleModule(module_path, module_interpreter, False)
 
     def resolve_path(self, value):
         path = Path(str(value))
@@ -1106,8 +1189,10 @@ class Interpreter:
         function_name = parts[-1]
         if function_name not in owner.functions:
             raise unknown_name_error("function", call.name, owner.functions.keys())
-        definition = owner.functions[function_name]
         values = list(argument_values) if argument_values is not None else [self.evaluate(argument) for argument in call.arguments]
+        definition = owner.functions[function_name]
+        if isinstance(definition, LibraryFunction):
+            return owner.run_library_function(definition.name, values)
         if len(values) != len(definition.parameters):
             raise SimpleError(
                 f"Function {call.name} expects {len(definition.parameters)} argument(s), "
@@ -1214,11 +1299,21 @@ class Interpreter:
     def execute(self, statement):
         if isinstance(statement, ImportModule):
             requested = statement.name
+            alias = statement.alias or Path(requested).stem
+            builtin_module = self.create_builtin_module(requested)
+            if builtin_module is not None:
+                if alias in self.variables:
+                    existing = self.variables[alias]
+                    if isinstance(existing, SimpleModule) and existing.path == builtin_module.path:
+                        return
+                    raise SimpleError(f"Cannot import module as {alias!r}: that name is already in use.")
+                self.variables[alias] = builtin_module
+                self.imported_modules.add(builtin_module.path)
+                return
             module_path = Path(requested)
             if module_path.suffix == "":
                 module_path = module_path.with_suffix(".simple")
             resolved = self.resolve_path(module_path)
-            alias = statement.alias or Path(requested).stem
             if alias in self.variables:
                 existing = self.variables[alias]
                 if isinstance(existing, SimpleModule) and existing.path == resolved:
