@@ -1,12 +1,14 @@
 # Changelog
 
-## SIMPLE v1.9.0 — Project organization
+## SIMPLE v1.9.0 — Reliability and project cleanup
 
+- Standardized interpreter and compiled-VM runtime error locations.
+- Prevented duplicate source-location prefixes in nested function and imported-module errors.
 - Kept the language implementation in the single `simple.py` file.
-- Organized examples under `example/`.
-- Organized automated tests under `test/`.
-- Updated the project README to document the current layout and commands.
-- Preserved SIMPLE language behavior and bytecode version 11.
+- Kept examples in `examples/` and automated tests in `tests/`.
+- Corrected README project paths and test commands to match the repository.
+- Excluded generated Python cache files and an unrelated temporary file from the release archive.
+- Preserved bytecode version 11.
 
 ## v1.8.4
 
