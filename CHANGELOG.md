@@ -1,3 +1,13 @@
+# Changelog
+
+## SIMPLE v1.9.0 — Project organization
+
+- Kept the language implementation in the single `simple.py` file.
+- Organized examples under `example/`.
+- Organized automated tests under `test/`.
+- Updated the project README to document the current layout and commands.
+- Preserved SIMPLE language behavior and bytecode version 11.
+
 ## v1.8.4
 
 - Fixed English comparison parsing when a numeric value follows `less than` or `greater than`.
@@ -6,7 +16,6 @@
 - Updated current-bytecode tests to reference `BYTECODE_VERSION`.
 - Repaired the incomplete `examples/store.simple` demonstration.
 
-# Changelog
 
 
 ## SIMPLE v1.7.4
