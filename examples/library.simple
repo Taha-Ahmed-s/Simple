@@ -1,0 +1,11 @@
+import eng_library
+
+show "=== SIMPLE Help Library ==="
+
+call eng_library.help()
+
+show "=== Details about ask ==="
+call eng_library.help("ask")
+
+show "=== Search for list features ==="
+call eng_library.search("list")

@@ -1,5 +1,5 @@
 """
-SIMPLE v1.7.5.2 — interactive input with native VM support with easier console error message.
+SIMPLE v1.7.5.3 — interactive input with native VM support with easier console error message.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -224,6 +224,88 @@ class BreakSignal(Exception):
 
 class ContinueSignal(Exception):
     pass
+
+
+# Feature registries are the source of truth for built-in and collection APIs.
+# The parser, runtime argument checks, and help library all read these registries.
+BUILTIN_FEATURES = {
+    "type_of": {
+        "kind": "built-in function", "description": "Returns the SIMPLE type of a value.",
+        "example": "show type_of(42)  # number", "arguments": 1,
+    },
+    "to_text": {
+        "kind": "built-in function", "description": "Converts a value to text.",
+        "example": 'show to_text(42)  # "42"', "arguments": 1,
+    },
+    "to_number": {
+        "kind": "built-in function", "description": "Converts text or another value to a number.",
+        "example": 'show to_number("42")  # 42', "arguments": 1,
+    },
+    "contains": {
+        "kind": "built-in function", "description": "Checks whether a list, dictionary, or text contains a value.",
+        "example": "show contains([1, 2], 2)  # true", "arguments": 2,
+    },
+    "index_of": {
+        "kind": "built-in function", "description": "Finds a value in a list or text; returns -1 when absent.",
+        "example": 'show index_of(["a", "b"], "b")  # 1', "arguments": 2,
+    },
+    "keys": {
+        "kind": "built-in function", "description": "Returns the keys of a dictionary as a list.",
+        "example": 'show keys({"name": "Ali"})', "arguments": 1,
+    },
+    "values": {
+        "kind": "built-in function", "description": "Returns the values of a dictionary as a list.",
+        "example": 'show values({"name": "Ali"})', "arguments": 1,
+    },
+}
+
+METHOD_FEATURES = {
+    "append": {
+        "kind": "list method", "description": "Adds one item to the end of a list.",
+        "example": "items.append(4)", "receivers": ("list",), "min_args": 1, "max_args": 1,
+    },
+    "insert": {
+        "kind": "list method", "description": "Inserts an item at a list index.",
+        "example": "items.insert(0, 4)", "receivers": ("list",), "min_args": 2, "max_args": 2,
+    },
+    "remove": {
+        "kind": "list/dictionary method", "description": "Removes a matching list item or dictionary key.",
+        "example": 'items.remove("apple")', "receivers": ("list", "dictionary"), "min_args": 1, "max_args": 1,
+    },
+    "index": {
+        "kind": "list method", "description": "Returns the index of an item, or -1 if absent.",
+        "example": 'show items.index("apple")', "receivers": ("list",), "min_args": 1, "max_args": 1,
+    },
+    "index_of": {
+        "kind": "list method", "description": "Alias for the list index lookup method.",
+        "example": 'show items.index_of("apple")', "receivers": ("list",), "min_args": 1, "max_args": 1,
+    },
+    "contains": {
+        "kind": "list/dictionary method", "description": "Checks whether a collection contains a value or key.",
+        "example": 'show items.contains("apple")', "receivers": ("list", "dictionary"), "min_args": 1, "max_args": 1,
+    },
+    "set": {
+        "kind": "dictionary method", "description": "Adds or updates a dictionary key and value.",
+        "example": 'profile.set("name", "Ali")', "receivers": ("dictionary",), "min_args": 2, "max_args": 2,
+    },
+    "get": {
+        "kind": "dictionary method", "description": "Gets a dictionary value, optionally using a default.",
+        "example": 'show profile.get("name", "Unknown")', "receivers": ("dictionary",), "min_args": 1, "max_args": 2,
+    },
+    "keys": {
+        "kind": "dictionary method", "description": "Returns all dictionary keys as a list.",
+        "example": "show profile.keys()", "receivers": ("dictionary",), "min_args": 0, "max_args": 0,
+    },
+    "values": {
+        "kind": "dictionary method", "description": "Returns all dictionary values as a list.",
+        "example": "show profile.values()", "receivers": ("dictionary",), "min_args": 0, "max_args": 0,
+    },
+}
+
+LANGUAGE_FEATURES = {
+    "length": ("language operation", "Returns the number of items in text, a list, or a dictionary.", 'show length("hello")  # 5'),
+    "ask": ("input statement", "Asks the user for text or a number. Supports required text, ranges, choices, and validation.", 'ask user for name with "Your name: "'),
+}
 
 
 class Parser:
@@ -837,7 +919,7 @@ class Parser:
             if word == "true": return Boolean(True)
             if word == "false": return Boolean(False)
             if word == "not": return Unary("not", self.expression(6))
-            if word in ("type_of", "to_text", "to_number", "contains", "index_of", "keys", "values"):
+            if word in BUILTIN_FEATURES:
                 if not self.match("("):
                     raise SimpleError(f"Line {token.line}: expected '(' after {word}.")
                 arguments = []
@@ -901,32 +983,24 @@ class Interpreter:
         self.module_cache = module_cache if module_cache is not None else {}
 
     @staticmethod
+    @staticmethod
     def library_catalogue():
-        """Describe the language features currently implemented by SIMPLE."""
-        builtins = {
-            "type_of": ("built-in function", "Returns the SIMPLE type of a value.", "show type_of(42)  # number"),
-            "to_text": ("built-in function", "Converts a value to text.", 'show to_text(42)  # "42"'),
-            "to_number": ("built-in function", "Converts text or another value to a number.", 'show to_number("42")  # 42'),
-            "contains": ("built-in function", "Checks whether a list, dictionary, or text contains a value.", 'show contains([1, 2], 2)  # true'),
-            "index_of": ("built-in function", "Finds a value in a list or text; returns -1 when absent.", 'show index_of(["a", "b"], "b")  # 1'),
-            "keys": ("built-in function", "Returns the keys of a dictionary as a list.", 'show keys({"name": "Ali"})'),
-            "values": ("built-in function", "Returns the values of a dictionary as a list.", 'show values({"name": "Ali"})'),
-            "length": ("language operation", "Returns the number of items in text, a list, or a dictionary.", 'show length("hello")  # 5'),
-            "ask": ("input statement", "Asks the user for text or a number. Supports required text, ranges, choices, and validation.", 'ask user for name with "Your name: "'),
-        }
-        methods = {
-            "append": ("list method", "Adds one item to the end of a list.", "call items.append(4)"),
-            "insert": ("list method", "Inserts an item at a list index.", "call items.insert(0, 4)"),
-            "remove": ("list/dictionary method", "Removes a matching list item or dictionary key.", 'call items.remove("apple")'),
-            "index": ("list method", "Returns the index of an item, or -1 if absent.", 'show items.index("apple")'),
-            "index_of": ("list method", "Alias for the list index lookup method.", 'show items.index_of("apple")'),
-            "contains": ("list/dictionary method", "Checks whether a collection contains a value or key.", 'show items.contains("apple")'),
-            "set": ("dictionary method", "Adds or updates a dictionary key and value.", 'call profile.set("name", "Ali")'),
-            "get": ("dictionary method", "Gets a dictionary value, optionally using a default.", 'show profile.get("name", "Unknown")'),
-            "keys": ("dictionary method", "Returns all dictionary keys as a list.", "show profile.keys()"),
-            "values": ("dictionary method", "Returns all dictionary values as a list.", "show profile.values()"),
-        }
-        return {**builtins, **methods}
+        """Build help entries from the same registries used by the parser and runtime."""
+        records = {}
+        for name, spec in BUILTIN_FEATURES.items():
+            records.setdefault(name, []).append((spec["kind"], spec["description"], spec["example"]))
+        for name, spec in METHOD_FEATURES.items():
+            records.setdefault(name, []).append((spec["kind"], spec["description"], spec["example"]))
+        for name, record in LANGUAGE_FEATURES.items():
+            records.setdefault(name, []).append(record)
+
+        catalogue = {}
+        for name, entries in records.items():
+            kinds = " / ".join(dict.fromkeys(entry[0] for entry in entries))
+            descriptions = " ".join(dict.fromkeys(entry[1] for entry in entries))
+            examples = "\n".join(dict.fromkeys(entry[2] for entry in entries))
+            catalogue[name] = (kinds, descriptions, examples)
+        return catalogue
 
     def run_library_function(self, name, args):
         catalogue = self.library_catalogue()
@@ -1014,6 +1088,12 @@ class Interpreter:
             )
 
     def invoke_method(self, target, name, args):
+        spec = METHOD_FEATURES.get(name)
+        receiver = "list" if isinstance(target, list) else "dictionary" if isinstance(target, dict) else None
+        if spec is None or receiver not in spec["receivers"]:
+            raise SimpleError(f"Unsupported method or arguments: {name}({len(args)} argument(s)).")
+        if not spec["min_args"] <= len(args) <= spec["max_args"]:
+            raise SimpleError(f"Unsupported method or arguments: {name}({len(args)} argument(s)).")
         if isinstance(target, list):
             if name == "append" and len(args) == 1:
                 target.append(args[0])
@@ -1063,11 +1143,10 @@ class Interpreter:
         raise SimpleError(f"Unsupported method or arguments: {name}({len(args)} argument(s)).")
 
     def invoke_builtin(self, name, args):
-        expected_counts = {"type_of": 1, "to_text": 1, "to_number": 1,
-                           "contains": 2, "index_of": 2, "keys": 1, "values": 1}
-        if name not in expected_counts:
+        spec = BUILTIN_FEATURES.get(name)
+        if spec is None:
             raise SimpleError(f"Unknown built-in function: {name}.")
-        expected = expected_counts[name]
+        expected = spec["arguments"]
         if len(args) != expected:
             raise SimpleError(f"{name} expects {expected} argument(s), but received {len(args)}.")
         value = args[0]
