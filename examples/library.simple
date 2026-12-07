@@ -1,11 +1,5 @@
-import eng_library
+show "hello" 
 
-show "=== SIMPLE Help Library ==="
+show "hello"
 
-call eng_library.help()
-
-show "=== Details about ask ==="
-call eng_library.help("ask")
-
-show "=== Search for list features ==="
-call eng_library.search("list")
+create number age = 88

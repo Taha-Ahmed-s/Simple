@@ -1,5 +1,5 @@
 """
-SIMPLE v1.7.6 — automatic error assistance and smarter diagnostics.
+SIMPLE v1.7.7 — automatic error assistance and smarter diagnostics.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -1042,6 +1042,44 @@ class LibraryFunction:
     name: str
 
 
+class DebugQuitSignal(Exception):
+    """Raised when the user exits the interactive debugger."""
+
+
+class SimpleDebugger:
+    """Interactive statement-level debugger for the tree-walking interpreter."""
+
+    def __init__(self, source_lines):
+        self.source_lines = source_lines
+        self.continuous = False
+
+    def before_statement(self, statement, interpreter):
+        line = getattr(statement, "line", None)
+        source = self.source_lines[line - 1].strip() if isinstance(line, int) and 1 <= line <= len(self.source_lines) else ""
+        print(f"\n[LINE {line}] {source}")
+        while not self.continuous:
+            command = input("debug> ").strip().lower()
+            if command in ("", "step", "s"):
+                return
+            if command in ("continue", "c"):
+                self.continuous = True
+                return
+            if command in ("variables", "vars", "v"):
+                if interpreter.variables:
+                    print("[VARIABLES]")
+                    for name in sorted(interpreter.variables):
+                        print(f"  {name} = {interpreter.variables[name]!r}")
+                else:
+                    print("[VARIABLES] No variables defined.")
+                continue
+            if command in ("where", "w"):
+                print(f"[WHERE] Line {line}: {source}")
+                continue
+            if command in ("quit", "q", "exit"):
+                raise DebugQuitSignal()
+            print("Commands: step, continue, variables, where, quit")
+
+
 class Interpreter:
     def __init__(self, max_loop_iterations=100_000, current_file=None, module_cache=None):
         self.variables = {}
@@ -1053,6 +1091,7 @@ class Interpreter:
         self.current_file = Path(current_file).resolve() if current_file else None
         self.imported_modules = set()
         self.module_cache = module_cache if module_cache is not None else {}
+        self.debugger = None
 
     @staticmethod
     @staticmethod
@@ -1460,6 +1499,8 @@ class Interpreter:
     def execute_block(self, statements):
         for statement in statements:
             try:
+                if self.debugger is not None:
+                    self.debugger.before_statement(statement, self)
                 self.execute(statement)
             except SimpleError as error:
                 if str(error).startswith("Line ") or (self.current_file and str(self.current_file) in str(error)):
@@ -2479,6 +2520,25 @@ class StackVirtualMachine:
         return self.interpreter
 
 
+def run_debug(source, filename):
+    """Run source with the interactive tree-walking interpreter debugger."""
+    tokens = Lexer().tokenize(source)
+    tree = Parser(tokens).parse()
+    interpreter = Interpreter(current_file=filename)
+    interpreter.debugger = SimpleDebugger(source.splitlines())
+    if filename:
+        root_path = Path(filename).resolve()
+        interpreter.module_cache[root_path] = SimpleModule(root_path, interpreter, True)
+    print("=== SIMPLE v1.7.7 DEBUGGER ===")
+    print("Commands: step, continue, variables, where, quit")
+    try:
+        interpreter.execute_block(tree)
+    except DebugQuitSignal:
+        print("\n=== DEBUGGING STOPPED ===")
+        return
+    print("\n=== PROGRAM FINISHED ===")
+
+
 def run(source, filename=None):
     tokens = Lexer().tokenize(source)
     tree = Parser(tokens).parse()
@@ -2525,6 +2585,7 @@ def main():
         print("  python simple.py <program.simple>")
         print("  python simple.py compile <program.simple> [output.sbc]")
         print("  python simple.py run <program.sbc>")
+        print("  python simple.py debug <program.simple>")
         print("  python simple.py disassemble <program.sbc>")
         raise SystemExit(2)
 
@@ -2554,6 +2615,17 @@ def main():
                 print("Usage: python simple.py run <program.sbc>")
                 raise SystemExit(2)
             run_bytecode(args[1])
+        elif args[0] == "debug":
+            if len(args) != 2:
+                print("Usage: python simple.py debug <program.simple>")
+                raise SystemExit(2)
+            source_path = Path(args[1])
+            source = source_path.read_text(encoding="utf-8")
+            try:
+                run_debug(source, filename=source_path)
+            except SimpleError as error:
+                print(f"\n[DEBUG ERROR] {error}", file=sys.stderr)
+                raise SystemExit(1)
         elif len(args) == 1:
             filename = args[0]
             source_path = Path(filename)
@@ -2563,6 +2635,7 @@ def main():
             print("Use: python simple.py <program.simple>")
             print(" or: python simple.py compile <program.simple> [output.sbc]")
             print(" or: python simple.py run <program.sbc>")
+            print(" or: python simple.py debug <program.simple>")
             print(" or: python simple.py disassemble <program.sbc>")
             raise SystemExit(2)
     except (OSError, SimpleError) as error:
