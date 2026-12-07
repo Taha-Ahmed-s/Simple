@@ -1,0 +1,20 @@
+# Testing SIMPLE error messages
+
+show "Starting error test"
+
+
+show "Hello"
+
+define function greet():
+    show "Hello!"
+end function
+
+call grete()
+
+show "Testing complete"
+
+show "Starting error test"
+
+show username
+
+show "Testing complete"

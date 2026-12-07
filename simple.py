@@ -1,5 +1,5 @@
 """
-SIMPLE v1.7.5 — interactive input with native VM support with easier console error message.
+SIMPLE v1.7.6 — interactive input with native VM support with easier console error message.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -7,6 +7,7 @@ from dataclasses import dataclass, fields, is_dataclass
 import json
 import math
 import sys
+from difflib import get_close_matches
 from pathlib import Path
 
 
@@ -20,6 +21,15 @@ class Token:
 
 class SimpleError(Exception):
     pass
+
+
+def unknown_name_error(kind, name, candidates):
+    """Build a helpful unknown-name error with a conservative typo suggestion."""
+    message = f"Unknown {kind}: {name}"
+    matches = get_close_matches(str(name), sorted(set(candidates)), n=1, cutoff=0.72)
+    if matches:
+        message += f"\nDid you mean '{matches[0]}'?"
+    return SimpleError(message)
 
 
 class Lexer:
@@ -1018,7 +1028,7 @@ class Interpreter:
         if isinstance(node, Boolean): return node.value
         if isinstance(node, Variable):
             if node.name not in self.variables:
-                raise SimpleError(f"Unknown variable: {node.name}")
+                raise unknown_name_error("variable", node.name, self.variables.keys())
             return self.variables[node.name]
         if isinstance(node, ModuleMember):
             target = self.evaluate(node.module)
@@ -1095,7 +1105,7 @@ class Interpreter:
             owner = module.interpreter
         function_name = parts[-1]
         if function_name not in owner.functions:
-            raise SimpleError(f"Unknown function: {call.name}")
+            raise unknown_name_error("function", call.name, owner.functions.keys())
         definition = owner.functions[function_name]
         values = list(argument_values) if argument_values is not None else [self.evaluate(argument) for argument in call.arguments]
         if len(values) != len(definition.parameters):
@@ -1308,7 +1318,7 @@ class Interpreter:
             self.variables[statement.name] = value
         elif isinstance(statement, SetIndex):
             if statement.name not in self.variables:
-                raise SimpleError(f"Unknown variable: {statement.name}")
+                raise unknown_name_error("variable", statement.name, self.variables.keys())
             target = self.variables[statement.name]
             if not isinstance(target, dict):
                 raise SimpleError(f"Variable {statement.name!r} is not a dictionary.")
@@ -1320,7 +1330,7 @@ class Interpreter:
                 raise SimpleError("Dictionary keys must be hashable values.")
         elif isinstance(statement, ChangeVariable):
             if statement.name not in self.variables:
-                raise SimpleError(f"Unknown variable: {statement.name}")
+                raise unknown_name_error("variable", statement.name, self.variables.keys())
             amount = self.evaluate(statement.value)
             current = self.variables[statement.name]
             if statement.op == "+": updated = current + amount
@@ -1916,7 +1926,7 @@ class StackVirtualMachine:
                     raise SimpleError(f"Module {target.path.stem!r} has no member {arg!r}.")
             elif op == "LOAD":
                 if arg not in self.interpreter.variables:
-                    raise SimpleError(f"Unknown variable: {arg}")
+                    raise unknown_name_error("variable", arg, self.interpreter.variables.keys())
                 self.stack.append(self.interpreter.variables[arg])
             elif op == "STORE":
                 value = self.pop()
@@ -1980,7 +1990,7 @@ class StackVirtualMachine:
             elif op == "SET_INDEX":
                 value, key = self.pop(), self.pop()
                 if arg not in self.interpreter.variables:
-                    raise SimpleError(f"Unknown variable: {arg}")
+                    raise unknown_name_error("variable", arg, self.interpreter.variables.keys())
                 target = self.interpreter.variables[arg]
                 if not isinstance(target, dict):
                     raise SimpleError(f"Variable {arg!r} is not a dictionary.")
@@ -2126,7 +2136,7 @@ class StackVirtualMachine:
                             if not arg.get("discard", False):
                                 self.stack.append(result)
                             continue
-                    raise SimpleError(f"Unknown function: {name}")
+                    raise unknown_name_error("function", name, self.vm_functions.keys())
                 definition = self.vm_functions[name]
                 parameters = definition["parameters"]
                 if argc != len(parameters):
