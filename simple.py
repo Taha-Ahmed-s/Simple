@@ -1,5 +1,5 @@
 """
-SIMPLE v1.7.7 — automatic error assistance and smarter diagnostics.
+SIMPLE v1.7.9 — debugger step-over and call stack.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -1052,19 +1052,50 @@ class SimpleDebugger:
     def __init__(self, source_lines):
         self.source_lines = source_lines
         self.continuous = False
+        self.breakpoints = set()
+        self.stepping_over = False
+        self.step_over_depth = 0
 
     def before_statement(self, statement, interpreter):
         line = getattr(statement, "line", None)
         source = self.source_lines[line - 1].strip() if isinstance(line, int) and 1 <= line <= len(self.source_lines) else ""
+
+        # While stepping over a call, silently run deeper function bodies.
+        # Stop again when execution returns to the original function depth.
+        if self.stepping_over:
+            if interpreter.function_depth > self.step_over_depth:
+                return
+            self.stepping_over = False
+
+        # A breakpoint interrupts continue mode before the selected statement runs.
+        if line in self.breakpoints and self.continuous:
+            self.continuous = False
+            print(f"\n[BREAKPOINT] Paused at line {line}")
+
         print(f"\n[LINE {line}] {source}")
         while not self.continuous:
-            command = input("debug> ").strip().lower()
-            if command in ("", "step", "s"):
+            command = input("debug> ").strip()
+            lowered = command.lower()
+            if lowered in ("", "step", "s"):
                 return
-            if command in ("continue", "c"):
+            if lowered in ("continue", "c"):
                 self.continuous = True
                 return
-            if command in ("variables", "vars", "v"):
+            if lowered in ("next", "n", "step over"):
+                self.stepping_over = True
+                self.step_over_depth = interpreter.function_depth
+                return
+            if lowered in ("stack", "bt", "backtrace"):
+                print("[CALL STACK]")
+                print("  1. main")
+                for index, frame in enumerate(interpreter.call_stack, 2):
+                    args = ", ".join(
+                        f"{name}={value!r}" for name, value in frame["arguments"].items()
+                    )
+                    suffix = f"({args})" if args else "()"
+                    print(f"  {index}. {frame['name']}{suffix}")
+                continue
+            if lowered in ("variables", "vars", "v"):
                 if interpreter.variables:
                     print("[VARIABLES]")
                     for name in sorted(interpreter.variables):
@@ -1072,12 +1103,43 @@ class SimpleDebugger:
                 else:
                     print("[VARIABLES] No variables defined.")
                 continue
-            if command in ("where", "w"):
+            if lowered in ("where", "w"):
                 print(f"[WHERE] Line {line}: {source}")
                 continue
-            if command in ("quit", "q", "exit"):
+            if lowered in ("breakpoints", "bl"):
+                if self.breakpoints:
+                    print("[BREAKPOINTS] " + ", ".join(str(item) for item in sorted(self.breakpoints)))
+                else:
+                    print("[BREAKPOINTS] No breakpoints set.")
+                continue
+            if lowered.startswith("break "):
+                value = command.split(None, 1)[1]
+                try:
+                    target = int(value)
+                    if target < 1:
+                        raise ValueError
+                except ValueError:
+                    print("Usage: break <positive line number>")
+                    continue
+                self.breakpoints.add(target)
+                print(f"[BREAKPOINT] Set at line {target}")
+                continue
+            if lowered.startswith("clear "):
+                value = command.split(None, 1)[1]
+                try:
+                    target = int(value)
+                except ValueError:
+                    print("Usage: clear <line number>")
+                    continue
+                if target in self.breakpoints:
+                    self.breakpoints.remove(target)
+                    print(f"[BREAKPOINT] Cleared at line {target}")
+                else:
+                    print(f"[BREAKPOINT] No breakpoint at line {target}")
+                continue
+            if lowered in ("quit", "q", "exit"):
                 raise DebugQuitSignal()
-            print("Commands: step, continue, variables, where, quit")
+            print("Commands: step, next, continue, variables, stack, where, break <line>, clear <line>, breakpoints, quit")
 
 
 class Interpreter:
@@ -1092,6 +1154,7 @@ class Interpreter:
         self.imported_modules = set()
         self.module_cache = module_cache if module_cache is not None else {}
         self.debugger = None
+        self.call_stack = []
 
     @staticmethod
     @staticmethod
@@ -1415,8 +1478,10 @@ class Interpreter:
         owner.loop_depth = 0
         owner.variables = dict(previous_variables)
         owner.variable_types = dict(previous_types)
+        frame_arguments = dict(zip(definition.parameters, values))
+        owner.call_stack.append({"name": call.name, "arguments": frame_arguments})
         try:
-            for parameter, value in zip(definition.parameters, values):
+            for parameter, value in frame_arguments.items():
                 owner.variables[parameter] = value
             owner.function_depth += 1
             try:
@@ -1427,6 +1492,7 @@ class Interpreter:
                 owner.function_depth -= 1
             return None
         finally:
+            owner.call_stack.pop()
             owner.variables = previous_variables
             owner.variable_types = previous_types
             owner.loop_depth = previous_loop_depth
@@ -2529,8 +2595,8 @@ def run_debug(source, filename):
     if filename:
         root_path = Path(filename).resolve()
         interpreter.module_cache[root_path] = SimpleModule(root_path, interpreter, True)
-    print("=== SIMPLE v1.7.7 DEBUGGER ===")
-    print("Commands: step, continue, variables, where, quit")
+    print("=== SIMPLE v1.7.9 DEBUGGER ===")
+    print("Commands: step, next, continue, variables, stack, where, break <line>, clear <line>, breakpoints, quit")
     try:
         interpreter.execute_block(tree)
     except DebugQuitSignal:

@@ -1,6 +1,8 @@
 define function greet(name):
     return "Hello, " + name + "!"
-set name to "Taha"
+
 
 end function
-call greet()
+
+set message to call greet("ALI")
+show message
