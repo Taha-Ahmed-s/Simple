@@ -1,5 +1,5 @@
 """
-SIMPLE v1.7.5.4 — automatic error assistance and smarter diagnostics.
+SIMPLE v1.7.6 — automatic error assistance and smarter diagnostics.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -56,6 +56,52 @@ def receiver_type_name(value):
     if isinstance(value, (int, float)):
         return "number"
     return type(value).__name__
+
+
+def simple_type_name(value):
+    """Return SIMPLE's user-facing type name for a runtime value."""
+    return receiver_type_name(value)
+
+
+def operation_type_error(left, operator, right):
+    """Explain incompatible operands without exposing Python's raw TypeError."""
+    left_type = simple_type_name(left)
+    right_type = simple_type_name(right)
+    hints = {
+        "+": "The + operator works with two numbers, two text values, or two lists.",
+        "-": "The - operator requires two numbers.",
+        "/": "The / operator requires two numbers.",
+        "%": "The % operator requires two numbers.",
+        "*": "The * operator works with two numbers, or text/list multiplied by a number.",
+        "<": "Use compatible values, such as two numbers or two text values.",
+        ">": "Use compatible values, such as two numbers or two text values.",
+        "<=": "Use compatible values, such as two numbers or two text values.",
+        ">=": "Use compatible values, such as two numbers or two text values.",
+    }
+    return SimpleError(
+        f"Type error: cannot use '{operator}' with {left_type} and {right_type}.\n"
+        f"Suggestion: {hints.get(operator, 'Check that both values have compatible types.')}"
+    )
+
+
+def unary_type_error(operator, value):
+    value_type = simple_type_name(value)
+    if operator == "-":
+        hint = "The minus sign can only be used with a number."
+    else:
+        hint = "Check that this value is supported by the operator."
+    return SimpleError(
+        f"Type error: cannot use unary '{operator}' with {value_type}.\n"
+        f"Suggestion: {hint}"
+    )
+
+
+def declared_type_error(name, expected, value):
+    actual = simple_type_name(value)
+    return SimpleError(
+        f"Type error: variable {name!r} must be {expected}, but received {actual}.\n"
+        f"Suggestion: give {name!r} a {expected} value, or change its declared type."
+    )
 
 
 class Lexer:
@@ -1101,17 +1147,7 @@ class Interpreter:
     def check_declared_type(self, name, value):
         declared_type = self.variable_types.get(name)
         if declared_type and not self.type_matches(value, declared_type):
-            actual = (
-                "boolean" if isinstance(value, bool) else
-                "number" if isinstance(value, (int, float)) else
-                "text" if isinstance(value, str) else
-                "list" if isinstance(value, list) else
-                "dictionary" if isinstance(value, dict) else type(value).__name__
-            )
-            raise SimpleError(
-                f"Type error: variable {name!r} is {declared_type}, "
-                f"but received {actual}."
-            )
+            raise declared_type_error(name, declared_type, value)
 
     def invoke_method(self, target, name, args):
         spec = METHOD_FEATURES.get(name)
@@ -1277,7 +1313,12 @@ class Interpreter:
             return len(value)
         if isinstance(node, Unary):
             value = self.evaluate(node.right)
-            return not value if node.op == "not" else -value
+            if node.op == "not":
+                return not value
+            try:
+                return -value
+            except TypeError as error:
+                raise unary_type_error(node.op, value) from error
         if isinstance(node, Binary):
             left = self.evaluate(node.left)
             if node.op == "and" and not left: return False
@@ -1296,7 +1337,9 @@ class Interpreter:
                 return ops[node.op]()
             except ZeroDivisionError:
                 raise SimpleError("Cannot divide by zero.")
-            except (TypeError, KeyError):
+            except TypeError as error:
+                raise operation_type_error(left, node.op, right) from error
+            except KeyError:
                 raise SimpleError(f"Invalid operation: {left!r} {node.op} {right!r}")
         raise SimpleError("Internal error: unknown expression.")
 
@@ -1523,17 +1566,7 @@ class Interpreter:
                 raise SimpleError(f"Variable already exists: {statement.name}")
             value = self.evaluate(statement.value)
             if not self.type_matches(value, statement.declared_type):
-                actual = (
-                    "boolean" if isinstance(value, bool) else
-                    "number" if isinstance(value, (int, float)) else
-                    "text" if isinstance(value, str) else
-                    "list" if isinstance(value, list) else
-                "dictionary" if isinstance(value, dict) else type(value).__name__
-                )
-                raise SimpleError(
-                    f"Type error: cannot create {statement.declared_type} "
-                    f"{statement.name!r} with a {actual} value."
-                )
+                raise declared_type_error(statement.name, statement.declared_type, value)
             self.variables[statement.name] = value
             self.variable_types[statement.name] = statement.declared_type
         elif isinstance(statement, SetVariable):
@@ -1557,14 +1590,17 @@ class Interpreter:
                 raise unknown_name_error("variable", statement.name, self.variables.keys())
             amount = self.evaluate(statement.value)
             current = self.variables[statement.name]
-            if statement.op == "+": updated = current + amount
-            elif statement.op == "-": updated = current - amount
-            elif statement.op == "*": updated = current * amount
-            elif statement.op == "/":
-                if amount == 0: raise SimpleError("Cannot divide by zero.")
-                updated = current / amount
-            else:
-                raise SimpleError(f"Unknown assignment operator: {statement.op}")
+            try:
+                if statement.op == "+": updated = current + amount
+                elif statement.op == "-": updated = current - amount
+                elif statement.op == "*": updated = current * amount
+                elif statement.op == "/":
+                    if amount == 0: raise SimpleError("Cannot divide by zero.")
+                    updated = current / amount
+                else:
+                    raise SimpleError(f"Unknown assignment operator: {statement.op}")
+            except TypeError as error:
+                raise operation_type_error(current, statement.op, amount) from error
             self.check_declared_type(statement.name, updated)
             self.variables[statement.name] = updated
         elif isinstance(statement, Show):
@@ -2165,12 +2201,18 @@ class StackVirtualMachine:
                 if name in self.interpreter.variables:
                     raise SimpleError(f"Variable already exists: {name}")
                 if not self.interpreter.type_matches(value, declared_type):
-                    raise SimpleError(f"Type error: cannot create {declared_type} {name!r}.")
+                    raise declared_type_error(name, declared_type, value)
                 self.interpreter.variables[name] = value
                 self.interpreter.variable_types[name] = declared_type
             elif op == "UNARY":
                 value = self.pop()
-                self.stack.append(not value if arg == "not" else -value)
+                if arg == "not":
+                    self.stack.append(not value)
+                else:
+                    try:
+                        self.stack.append(-value)
+                    except TypeError as error:
+                        raise unary_type_error(arg, value) from error
             elif op == "BINARY":
                 right, left = self.pop(), self.pop()
                 operations = {
@@ -2188,7 +2230,9 @@ class StackVirtualMachine:
                     self.stack.append(operations[arg]())
                 except ZeroDivisionError:
                     raise SimpleError("Cannot divide by zero.")
-                except (TypeError, KeyError) as error:
+                except TypeError as error:
+                    raise operation_type_error(left, arg, right) from error
+                except KeyError as error:
                     raise SimpleError(f"Invalid operation: {left!r} {arg} {right!r}") from error
             elif op == "MAKE_LIST":
                 count = int(arg)
