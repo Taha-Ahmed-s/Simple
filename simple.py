@@ -1,5 +1,5 @@
 """
-SIMPLE v1.7.5.3 — interactive input with native VM support with easier console error message.
+SIMPLE v1.7.5.4 — automatic error assistance and smarter diagnostics.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 
@@ -30,6 +30,32 @@ def unknown_name_error(kind, name, candidates):
     if matches:
         message += f"\nDid you mean '{matches[0]}'?"
     return SimpleError(message)
+
+
+def argument_count_error(name, expected_min, expected_max, received):
+    """Explain the required argument count and give a direct correction hint."""
+    if expected_min == expected_max:
+        expected = f"{expected_min} argument(s)"
+    else:
+        expected = f"between {expected_min} and {expected_max} argument(s)"
+    return SimpleError(
+        f"{name} expects {expected}, but received {received}.\n"
+        "Check the number of values inside the parentheses."
+    )
+
+
+def receiver_type_name(value):
+    if isinstance(value, list):
+        return "list"
+    if isinstance(value, dict):
+        return "dictionary"
+    if isinstance(value, str):
+        return "text"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float)):
+        return "number"
+    return type(value).__name__
 
 
 class Lexer:
@@ -1089,11 +1115,25 @@ class Interpreter:
 
     def invoke_method(self, target, name, args):
         spec = METHOD_FEATURES.get(name)
-        receiver = "list" if isinstance(target, list) else "dictionary" if isinstance(target, dict) else None
-        if spec is None or receiver not in spec["receivers"]:
-            raise SimpleError(f"Unsupported method or arguments: {name}({len(args)} argument(s)).")
+        receiver = receiver_type_name(target)
+        if spec is None or receiver not in (spec["receivers"] if spec else ()):
+            available = sorted(
+                method_name for method_name, method_spec in METHOD_FEATURES.items()
+                if receiver in method_spec["receivers"]
+            )
+            message = f"Unknown or unsupported {receiver} method: {name}."
+            matches = get_close_matches(str(name), available, n=1, cutoff=0.68)
+            if matches:
+                message += f"\nDid you mean '{matches[0]}'?"
+            if available:
+                message += f"\nAvailable {receiver} methods: {', '.join(available)}."
+            else:
+                message += f"\nMethods are not supported for values of type {receiver}."
+            raise SimpleError(message)
         if not spec["min_args"] <= len(args) <= spec["max_args"]:
-            raise SimpleError(f"Unsupported method or arguments: {name}({len(args)} argument(s)).")
+            raise argument_count_error(
+                f"Method {name}()", spec["min_args"], spec["max_args"], len(args)
+            )
         if isinstance(target, list):
             if name == "append" and len(args) == 1:
                 target.append(args[0])
@@ -1145,10 +1185,10 @@ class Interpreter:
     def invoke_builtin(self, name, args):
         spec = BUILTIN_FEATURES.get(name)
         if spec is None:
-            raise SimpleError(f"Unknown built-in function: {name}.")
+            raise unknown_name_error("built-in function", name, BUILTIN_FEATURES.keys())
         expected = spec["arguments"]
         if len(args) != expected:
-            raise SimpleError(f"{name} expects {expected} argument(s), but received {len(args)}.")
+            raise argument_count_error(name + "()", expected, expected, len(args))
         value = args[0]
         if name == "type_of":
             if isinstance(value, bool): return "boolean"
@@ -1201,7 +1241,10 @@ class Interpreter:
                 return namespace.variables[node.name]
             if node.name in namespace.functions:
                 return namespace.functions[node.name]
-            raise SimpleError(f"Module {target.path.stem!r} has no member {node.name!r}.")
+            candidates = set(namespace.variables) | set(namespace.functions)
+            raise unknown_name_error(
+                f"member of module {target.path.stem!r}", node.name, candidates
+            )
         if isinstance(node, MethodCall):
             target = self.evaluate(node.target)
             args = [self.evaluate(argument) for argument in node.arguments]
@@ -1267,16 +1310,23 @@ class Interpreter:
             owner = module.interpreter
         function_name = parts[-1]
         if function_name not in owner.functions:
-            raise unknown_name_error("function", call.name, owner.functions.keys())
+            prefix = ".".join(parts[:-1])
+            candidates = (
+                [f"{prefix}.{candidate}" for candidate in owner.functions]
+                if prefix else owner.functions.keys()
+            )
+            raise unknown_name_error("function", call.name, candidates)
         values = list(argument_values) if argument_values is not None else [self.evaluate(argument) for argument in call.arguments]
         definition = owner.functions[function_name]
         if isinstance(definition, LibraryFunction):
             return owner.run_library_function(definition.name, values)
         if len(values) != len(definition.parameters):
-            raise SimpleError(
-                f"Function {call.name} expects {len(definition.parameters)} argument(s), "
-                f"but received {len(values)}."
+            error = argument_count_error(
+                f"Function {call.name}()", len(definition.parameters),
+                len(definition.parameters), len(values)
             )
+            error.args = (str(error) + f"\nExpected parameters: {', '.join(definition.parameters) or '(none)'}.",)
+            raise error
         previous_variables = owner.variables
         previous_types = owner.variable_types
         previous_loop_depth = owner.loop_depth
@@ -2097,7 +2147,10 @@ class StackVirtualMachine:
                 elif arg in namespace.functions:
                     self.stack.append(namespace.functions[arg])
                 else:
-                    raise SimpleError(f"Module {target.path.stem!r} has no member {arg!r}.")
+                    candidates = set(namespace.variables) | set(namespace.functions)
+                    raise unknown_name_error(
+                        f"member of module {target.path.stem!r}", arg, candidates
+                    )
             elif op == "LOAD":
                 if arg not in self.interpreter.variables:
                     raise unknown_name_error("variable", arg, self.interpreter.variables.keys())
@@ -2314,10 +2367,11 @@ class StackVirtualMachine:
                 definition = self.vm_functions[name]
                 parameters = definition["parameters"]
                 if argc != len(parameters):
-                    raise SimpleError(
-                        f"Function {name} expects {len(parameters)} argument(s), "
-                        f"but received {argc}."
+                    error = argument_count_error(
+                        f"Function {name}()", len(parameters), len(parameters), argc
                     )
+                    error.args = (str(error) + f"\nExpected parameters: {', '.join(parameters) or '(none)'}.",)
+                    raise error
                 values = self.stack[-argc:] if argc else []
                 if argc:
                     del self.stack[-argc:]
