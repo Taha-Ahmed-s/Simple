@@ -7,8 +7,8 @@ SIMPLE is a beginner-friendly programming language with natural-English and comp
 ```text
 simple/
 ├── __pycache__/       # Generated automatically by Python
-├── example/           # SIMPLE example programs and sample data
-├── test/              # Automated Python tests
+├── examples/           # SIMPLE example programs and sample data
+├── tests/              # Automated Python tests
 ├── Changelog.md
 ├── Readme.md
 └── simple.py           # Main SIMPLE implementation
@@ -19,13 +19,13 @@ simple/
 From the project directory:
 
 ```bash
-python3 simple.py example/hello.simple
+python3 simple.py examples/hello.simple
 ```
 
 ## Run the test suite
 
 ```bash
-python3 -m unittest discover -s test -v
+python3 -m unittest discover -s tests -v
 ```
 
 The project includes interpreter/VM runtime-error parity tests.
