@@ -633,5 +633,33 @@ show outer + inner
         self.assertEqual(self.run_compiled(source, self.work / "nested_do_while.simple"), "4\n")
 
 
+    def test_interpreter_vm_parity_numeric_range_validation(self):
+        source = '''ask number for score between 1 and 10 with "Score: "
+show score
+'''
+        output = self.assert_input_parity(source, ["not-a-number", "0", "11", "5"])
+        self.assertEqual(
+            output,
+            "Invalid number for 'score'. Please enter a valid number.\n"
+            "Score must be at least 1. Please try again.\n"
+            "Score must be at most 10. Please try again.\n"
+            "5\n",
+        )
+
+    def test_interpreter_vm_parity_custom_validation_function(self):
+        source = """define validation adult(age):
+    if age >= 18:
+        return true
+    else:
+        return false
+    end if
+end validation
+ask number for age using adult with "Age: " otherwise show "You must be at least 18."
+show age
+"""
+        output = self.assert_input_parity(source, ["16", "21"])
+        self.assertEqual(output, "You must be at least 18.\n21\n")
+
+
 if __name__ == "__main__":
     unittest.main()
