@@ -1,5 +1,21 @@
 # Changelog
 
+
+## SIMPLE v1.9.1 — Reliability
+
+- Standardized runtime error locations across the interpreter and stack VM.
+- Improved consistency between interpreter and VM error messages.
+- Expanded interpreter/VM output parity tests.
+- Added parity tests for nested functions, variable scope, and recursion.
+- Expanded module and import behavior tests.
+- Added list and dictionary operation parity tests.
+- Added arithmetic and string operation parity tests.
+- Added input, numeric range validation, and custom validation function parity tests.
+- Preserved the single-file simple.py architecture.
+- Preserved bytecode version 11.
+- Verified the full test suite: 116 tests passed.
+
+
 ## SIMPLE v1.9.0 — Project organization
 
 - Kept the language implementation in the single `simple.py` file.
