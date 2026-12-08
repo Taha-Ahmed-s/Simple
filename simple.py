@@ -1,5 +1,5 @@
 """
-SIMPLE v1.8.5 — consistent interpreter and VM runtime errors.
+SIMPLE v1.9.1 — consistent interpreter and VM runtime errors.
 Supports natural-English and compact syntax, a stack VM, functions, loops, collections, modules, files, and error handling.
 """
 

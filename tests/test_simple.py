@@ -4,6 +4,7 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("simple_under_test", ROOT / "simple.py")
@@ -64,7 +65,97 @@ class SimpleV15Tests(unittest.TestCase):
 end for
 """
         self.assertEqual(self.run_source(source), "1\n3\n")
+    def test_interpreter_vm_parity_string_concatenation(self):
+        source = '''let first = "Hello"
+let second = "World"
+show first + " " + second
+'''
+        self.assertEqual(
+            self.assert_execution_parity(source),
+            "Hello World\n"
+        )
 
+    def test_interpreter_vm_parity_string_length(self):
+        source = '''show length("SIMPLE")
+show length("")
+show length("Hello World")
+'''
+        self.assertEqual(
+            self.assert_execution_parity(source),
+            "6\n0\n11\n"
+        )
+
+    def test_interpreter_vm_parity_string_contains(self):
+        source = '''show contains("Hello World", "World")
+show contains("Hello World", "Python")
+show contains("", "")
+'''
+        self.assertEqual(
+            self.assert_execution_parity(source),
+            "True\nFalse\nTrue\n"
+        )
+
+    def test_interpreter_vm_parity_string_comparison(self):
+        source = '''show "apple" == "apple"
+show "apple" == "orange"
+show "apple" != "orange"
+'''
+        self.assertEqual(
+            self.assert_execution_parity(source),
+            "True\nFalse\nTrue\n"
+        )
+    def assert_input_parity(self, source, responses):
+        def execute(use_vm):
+            output = io.StringIO()
+            filename = self.work / (
+                "input_vm.simple" if use_vm else "input_interpreter.simple"
+            )
+
+            with patch("builtins.input", side_effect=responses.copy()) as mocked_input:
+                with contextlib.redirect_stdout(output):
+                    if use_vm:
+                        self.run_compiled(source, filename)
+                    else:
+                        simple.run(source, filename=str(filename))
+
+            return output.getvalue(), mocked_input.call_args_list
+
+        interpreter_result = execute(False)
+        vm_result = execute(True)
+
+        self.assertEqual(interpreter_result, vm_result)
+        return interpreter_result[0]
+
+    def test_interpreter_vm_parity_text_input(self):
+        source = '''ask user for name with "Name: "
+show name
+'''
+        output = self.assert_input_parity(source, ["Ali"])
+        self.assertEqual(output, "Ali\n")
+
+    def test_interpreter_vm_parity_number_input(self):
+        source = '''ask number for age with "Age: "
+show age
+'''
+        output = self.assert_input_parity(source, ["25"])
+        self.assertEqual(output, "25\n")
+
+    def test_interpreter_vm_parity_required_input(self):
+        source = '''ask user for name required with "Name: "
+show name
+'''
+        output = self.assert_input_parity(source, ["", "Sara"])
+        self.assertEqual(
+            output,
+            "Name is required. Please enter a value.\nSara\n"
+        )
+
+    def test_interpreter_vm_parity_choice_input(self):
+        source = '''ask choice for payment from ["Cash", "Card"] with "Payment: "
+show payment
+'''
+        output = self.assert_input_parity(source, ["2"])
+        self.assertEqual(output, "1. Cash\n2. Card\nCard\n")
     def test_function(self):
         source = "define function add(a, b):\n    return a + b\nend function\nshow call add(2, 3)\n"
         self.assertEqual(self.run_source(source), "5\n")
@@ -222,6 +313,47 @@ show total > 30
 show total == 40
 """
         self.assertEqual(self.assert_execution_parity(source), "40\nTrue\nTrue\n")
+
+    def test_interpreter_vm_parity_negative_numbers(self):
+        source = """show -10
+show -10 + 4
+show -5 * 3
+"""
+        self.assertEqual(
+            self.assert_execution_parity(source),
+            "-10\n-6\n-15\n"
+        )
+
+    def test_interpreter_vm_parity_decimal_arithmetic(self):
+        source = """show 1.5 + 2.5
+show 5.0 / 2.0
+show 0.1 + 0.2
+"""
+        self.assertEqual(
+            self.assert_execution_parity(source),
+            "4.0\n2.5\n0.30000000000000004\n"
+        )
+
+    def test_interpreter_vm_parity_modulo(self):
+        source = """show 10 % 3
+show 20 % 5
+show -10 % 3
+"""
+        self.assertEqual(
+            self.assert_execution_parity(source),
+            "1\n0\n2\n"
+        )
+
+    def test_interpreter_vm_parity_large_integers(self):
+        source = """let value = 999999999999999999
+show value + 1
+show value * 2
+"""
+        self.assertEqual(
+            self.assert_execution_parity(source),
+            "1000000000000000000\n1999999999999999998\n"
+        )
+
 
     def test_interpreter_vm_parity_nested_calls_and_recursion(self):
         source = """define function double(n):
