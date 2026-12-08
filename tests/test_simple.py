@@ -106,19 +106,20 @@ show "apple" != "orange"
         )
     def assert_input_parity(self, source, responses):
         def execute(use_vm):
-            output = io.StringIO()
             filename = self.work / (
                 "input_vm.simple" if use_vm else "input_interpreter.simple"
             )
 
             with patch("builtins.input", side_effect=responses.copy()) as mocked_input:
-                with contextlib.redirect_stdout(output):
-                    if use_vm:
-                        self.run_compiled(source, filename)
-                    else:
+                if use_vm:
+                    result = self.run_compiled(source, filename)
+                else:
+                    output = io.StringIO()
+                    with contextlib.redirect_stdout(output):
                         simple.run(source, filename=str(filename))
+                    result = output.getvalue()
 
-            return output.getvalue(), mocked_input.call_args_list
+            return result, mocked_input.call_args_list
 
         interpreter_result = execute(False)
         vm_result = execute(True)
@@ -126,6 +127,7 @@ show "apple" != "orange"
         self.assertEqual(interpreter_result, vm_result)
         return interpreter_result[0]
 
+        
     def test_interpreter_vm_parity_text_input(self):
         source = '''ask user for name with "Name: "
 show name
@@ -156,6 +158,7 @@ show payment
 '''
         output = self.assert_input_parity(source, ["2"])
         self.assertEqual(output, "1. Cash\n2. Card\nCard\n")
+
     def test_function(self):
         source = "define function add(a, b):\n    return a + b\nend function\nshow call add(2, 3)\n"
         self.assertEqual(self.run_source(source), "5\n")
