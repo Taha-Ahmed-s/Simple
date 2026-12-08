@@ -1,4 +1,4 @@
-# SIMPLE v1.8.5
+# SIMPLE v1.9.1
 
 SIMPLE is a beginner-friendly programming language with natural-English and compact syntax, an interpreter, a compiler, and a stack virtual machine.
 
@@ -29,7 +29,16 @@ python3 -m unittest discover -s test -v
 ```
 
 The project includes interpreter/VM runtime-error parity tests.
+SIMPLE v1.9.1 focuses on reliability, including:
 
+- Consistent runtime errors between the interpreter and VM.
+- Improved interpreter/VM output parity.
+- Tests for functions, recursion, and variable scope.
+- Tests for modules, lists, and dictionaries.
+- Arithmetic and string operation parity.
+- Input and validation parity.
+
+The project preserves its single-file architecture and bytecode version 11.
 ## Compile and run with the stack VM
 
 ```bash
