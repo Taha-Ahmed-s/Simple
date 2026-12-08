@@ -1,0 +1,24 @@
+{
+  "scopeName": "source.simple",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#builtins" },
+    { "include": "#constants" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": { "name": "comment.line.number-sign.simple", "match": "#.*$" },
+    "strings": { "name": "string.quoted.double.simple", "begin": "\"", "end": "\"", "patterns": [{ "name": "constant.character.escape.simple", "match": "\\\\." }] },
+    "numbers": { "name": "constant.numeric.simple", "match": "\\b\\d+(?:\\.\\d+)?\\b" },
+    "keywords": {
+      "name": "keyword.control.simple",
+      "match": "\\b(?:set|let|create|increase|decrease|show|ask|if|else|repeat|until|while|do|for|in|add|remove|insert|define|function|validation|call|return|break|continue|import|as|read|file|write|append|try|except|from|with|between|required|not|and|or|minus)\\b"
+    },
+    "builtins": { "name": "support.function.simple", "match": "\\b(?:type_of|to_text|to_number|contains|index_of|keys|values|length)\\b(?=\\s*\\()" },
+    "constants": { "name": "constant.language.simple", "match": "\\b(?:true|false)\\b" },
+    "operators": { "name": "keyword.operator.simple", "match": "(?:==|!=|<=|>=|\\+=|-=|\\*=|/=|[+*/%=<>-])" }
+  }
+}
