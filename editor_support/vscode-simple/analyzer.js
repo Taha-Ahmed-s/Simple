@@ -156,7 +156,9 @@ function analyze(source, threshold = 0.60) {
 
       if (candidates.length) {
         const match = bestMatch(token.value, candidates, threshold);
-        if (match && match.value !== token.value) {
+        // A valid prefix is normal while the user is still typing; do not flag it.
+        const isKnownPrefix = match && match.value.toLowerCase().startsWith(token.value.toLowerCase());
+        if (match && match.value !== token.value && !isKnownPrefix) {
           const diagnostic = {
             line: token.line,
             start: token.start,
