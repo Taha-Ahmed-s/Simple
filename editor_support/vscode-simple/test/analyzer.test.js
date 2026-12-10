@@ -40,3 +40,8 @@ test('confidence threshold is enforced', () => {
   assert.equal(bestMatch('xyzq', ['show', 'define'], 0.60), null);
   assert.equal(analyze('shwo "x"', 0.99).diagnostics.length, 0);
 });
+
+test('unfinished prefixes of known names are not reported as errors', () => {
+  assert.equal(analyze('sho "hello"').diagnostics.length, 0);
+  assert.equal(analyze('to_tex("hello")').diagnostics.length, 0);
+});
