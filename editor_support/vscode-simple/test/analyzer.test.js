@@ -48,8 +48,8 @@ test('unfinished prefixes of known names are not reported as errors', () => {
 
 test('function parameters are recognized as declared names', () => {
   const result = analyze('define function greet(name):\\n    show name\\nend function');
-  assert.ok(result.decorations.some((item) => item.kind === 'correct' && item.start === 9 && item.end === 13));
-  assert.ok(result.decorations.some((item) => item.kind === 'correct' && item.start === 10 && item.end === 14 && item.line === 1));
+  assert.ok(result.decorations.some((item) => item.kind === 'correct' && item.start === 22 && item.end === 26 && item.line === 0));
+  assert.ok(result.decorations.some((item) => item.kind === 'correct' && item.start === 9 && item.end === 13 && item.line === 1));
   assert.equal(result.diagnostics.length, 0);
 });
 
