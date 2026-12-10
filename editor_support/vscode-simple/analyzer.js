@@ -3,7 +3,7 @@
 // Lightweight live identifier analysis for the SIMPLE VS Code extension.
 // Keep these names aligned with the registries and grammar in simple.py.
 const KEYWORDS = new Set([
-  'set', 'let', 'create', 'increase', 'decrease', 'show', 'ask', 'if', 'else',
+  'set', 'let', 'create', 'increase', 'decrease', 'show', 'ask', 'if', 'else', 'end',
   'repeat', 'until', 'while', 'do', 'for', 'each', 'in', 'add', 'remove', 'insert',
   'define', 'function', 'validation', 'call', 'return', 'break', 'continue',
   'import', 'as', 'read', 'file', 'write', 'append', 'try', 'except', 'true',
@@ -89,7 +89,7 @@ function analyze(source, threshold = 0.60) {
   const tokensByLine = lines.map((line, lineIndex) => {
     const code = stripComment(line);
     const tokens = [];
-    const pattern = /[A-Za-z_][A-Za-z0-9_]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g;
+    const pattern = /[A-Za-z_][A-Za-z0-9_]*|[(){}\[\],.:]|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g;
     let match;
     while ((match = pattern.exec(code)) !== null) {
       const value = match[0];
