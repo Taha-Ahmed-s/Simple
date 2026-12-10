@@ -4,7 +4,7 @@
 // Keep these names aligned with the registries and grammar in simple.py.
 const KEYWORDS = new Set([
   'set', 'let', 'create', 'increase', 'decrease', 'show', 'ask', 'if', 'else',
-  'repeat', 'until', 'while', 'do', 'for', 'in', 'add', 'remove', 'insert',
+  'repeat', 'until', 'while', 'do', 'for', 'each', 'in', 'add', 'remove', 'insert',
   'define', 'function', 'validation', 'call', 'return', 'break', 'continue',
   'import', 'as', 'read', 'file', 'write', 'append', 'try', 'except', 'true',
   'false', 'not', 'and', 'or', 'minus', 'from', 'with', 'between', 'and',
@@ -107,12 +107,31 @@ function analyze(source, threshold = 0.60) {
       if ((word === 'let' || word === 'set' || word === 'create') && next) declared.add(next.value);
       if (word === 'define' && next && ['function', 'validation'].includes(next.value.toLowerCase()) && tokens[i + 2]) {
         functions.add(tokens[i + 2].value);
+        // Function parameters are valid names too; recognize them before
+        // checking references so they are not mistaken for misspellings.
+        let parameterIndex = i + 3;
+        if (tokens[parameterIndex] && tokens[parameterIndex].value === '(') {
+          parameterIndex += 1;
+          while (tokens[parameterIndex] && tokens[parameterIndex].value !== ')') {
+            if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(tokens[parameterIndex].value)) {
+              declared.add(tokens[parameterIndex].value);
+            }
+            parameterIndex += 1;
+          }
+        }
+      }
+      if (word === 'except' && next && next.value.toLowerCase() !== 'end') {
+        declared.add(next.value);
       }
       if (word === 'ask') {
         const forIndex = tokens.findIndex((token, index) => index > i && token.value.toLowerCase() === 'for');
         if (forIndex >= 0 && tokens[forIndex + 1]) declared.add(tokens[forIndex + 1].value);
       }
-      if (word === 'for' && next && tokens[i + 2] && tokens[i + 2].value.toLowerCase() === 'in') declared.add(next.value);
+      if (word === 'for' && next) {
+        const loopName = next.value.toLowerCase() === 'each' ? tokens[i + 2] : next;
+        const inToken = next.value.toLowerCase() === 'each' ? tokens[i + 3] : tokens[i + 1];
+        if (loopName && inToken && inToken.value.toLowerCase() === 'in') declared.add(loopName.value);
+      }
     }
   }
 
